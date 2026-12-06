@@ -318,11 +318,11 @@ function onPass(n){
   if (kinds.length && cleared >= nextEvent && bgT <= 0 && muteT <= 0 && fxT <= 0 && birds.length === 0){
     const k = kinds[R(kinds.length)];
     if (k === "animals"){
-      const E = ["🐦","🐕","🐈","🐗","🦆","🐇","🐢","🐘","🦊","🐸","🐧","🦌"], c = 2 + R(3);
+      const E = ANIMALS, c = 2 + R(3);
       for (let i = 0; i < c; i++){ const r = Math.random() < .5;
         birds.push({ e: E[R(E.length)], x: r ? -80 : W+80, y: 300 + Math.random()*230, vx: (r?1:-1)*(240+Math.random()*180), sz: 70+Math.random()*70, delay: i*0.4 }); }
     }
-    else if (k === "bg"){ bgName = SCENES[R(SCENES.length)]; bgDur = bgT = 3.5 + Math.random() * 2; }
+    else if (k === "bg"){ const ok = BG.filter(b => b.img && b.img.complete && b.img.naturalWidth); if (ok.length){ bgName = ok[R(ok.length)]; bgDur = bgT = 3.5 + Math.random() * 2; } }
     else if (k === "mute"){ muteT = revReal() * 2.5; }
     else {
       fxName = k === "weather" ? ["rain", "snow", "blizzard"][R(3)] : k;
@@ -576,52 +576,32 @@ function drawDancers(){
   place(180, 1.15, () => cat(beat * 26, beat * 26 + 62 + 22*Math.sin(t*1.3), true));
   ctx.globalAlpha = 1; cam.yaw = sy; cam.pitch = sp; zoom = sz;
 }
-/* ===================== 背景の妨害(宇宙・パリ・NY・海・ピラミッド) ===================== */
-const SCENES = ["space", "paris", "newyork", "ocean", "egypt"];
+/* ===================== 背景の妨害(世界の風景写真。CC0/パブリックドメイン) ===================== */
+const BG = [["alps_01.jpg", "アルプス"], ["alps_02.jpg", "アルプス"], ["alps_04.jpg", "アルプス"], ["alps_05.jpg", "アルプス"], ["aurora_01.jpg", "オーロラ"], ["aurora_02.jpg", "オーロラ"], ["aurora_03.jpg", "オーロラ"], ["aurora_05.jpg", "オーロラ"], ["aurora_06.jpg", "オーロラ"], ["desert_01.jpg", "さばく"], ["desert_02.jpg", "さばく"], ["desert_03.jpg", "さばく"], ["egypt_02.jpg", "ピラミッド"], ["egypt_03.jpg", "ピラミッド"], ["egypt_06.jpg", "ピラミッド"], ["fuji_04.jpg", "ふじさん"], ["fuji_05.jpg", "ふじさん"], ["greatwall_01.jpg", "万里の長城"], ["greatwall_02.jpg", "万里の長城"], ["london_01.jpg", "ロンドン"], ["london_02.jpg", "ロンドン"], ["london_03.jpg", "ロンドン"], ["newyork_01.jpg", "ニューヨーク"], ["newyork_02.jpg", "ニューヨーク"], ["newyork_03.jpg", "ニューヨーク"], ["paris_01.jpg", "パリ"], ["paris_02.jpg", "パリ"], ["savanna_01.jpg", "アフリカ"], ["space_01.jpg", "うちゅう"], ["space_02.jpg", "うちゅう"], ["space_03.jpg", "うちゅう"], ["space_04.jpg", "うちゅう"], ["space_06.jpg", "うちゅう"], ["sydney_04.jpg", "シドニー"], ["taj_01.jpg", "タージ・マハル"], ["venice_02.jpg", "ベネチア"], ["venice_03.jpg", "ベネチア"]].map(([f, n]) => ({ f: "assets/bg/" + f, n, img: null }));
 let bgA = 0;
+const ANIMALS = ["🐦","🐕","🐈","🐗","🦆","🐇","🐢","🐘","🦊","🐸","🐧","🦌"];
+// 起動時に全部読み込み＋デコード＋一度描画しておく(イベント切り替え時のカクつき対策)
+async function preloadAll(){
+  const sc = document.createElement("canvas").getContext("2d");
+  await Promise.all(BG.map(async b => {
+    b.img = new Image(); b.img.src = b.f;
+    try{ await b.img.decode(); sc.drawImage(b.img, 0, 0, 8, 8); }catch(e){ b.img = null; }
+  }));
+  BG.splice(0, BG.length, ...BG.filter(b => b.img));
+  sc.canvas.width = 400; sc.canvas.height = 120; sc.font = "70px sans-serif"; sc.fillText(ANIMALS.join(""), 0, 90);   // 絵文字フォントも温めておく
+  sc.font = "bold 20px sans-serif"; sc.fillText("📍 ふじさん", 0, 20);
+}
 function drawBackground(){
   if (!bgName || bgT <= 0){ bgA = 0; return; }
   bgA = Math.max(0, Math.min(1, bgT / 0.4, (bgDur - bgT) / 0.4 + 0.001));
-  const t = gt, c = ctx;
-  const sky = (a, b) => { const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(0, 0, W, H); };
-  const glow = (x, y, r, col) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
-  c.save(); c.globalAlpha = bgA;
-  if (bgName === "space"){
-    sky("#02010f", "#2a0a4a"); glow(80, 140, 150, "rgba(168,85,247,.55)"); glow(290, 330, 170, "rgba(56,189,248,.4)");
-    for (let i = 0; i < 100; i++){ c.fillStyle = `rgba(255,255,255,${0.35 + 0.65 * Math.abs(Math.sin(t * 2.5 + i))})`; c.fillRect((i * 97.3) % W, (i * 53.7) % H, 1 + i % 3, 1 + i % 3); }
-    const g = c.createRadialGradient(250, 140, 4, 260, 150, 52); g.addColorStop(0, "#fed7aa"); g.addColorStop(1, "#c2410c");
-    c.fillStyle = g; c.beginPath(); c.arc(260, 150, 48, 0, 7); c.fill();
-    c.strokeStyle = "rgba(253,230,138,.8)"; c.lineWidth = 6; c.beginPath(); c.ellipse(260, 150, 86, 18, -0.4, 0, 7); c.stroke();
-    const sx = ((t * 260) % 700) - 150; c.strokeStyle = "#fff"; c.lineWidth = 3; c.beginPath(); c.moveTo(sx, 60 + sx * .2); c.lineTo(sx - 60, 60 + (sx - 60) * .2); c.stroke();
-  } else if (bgName === "paris"){
-    sky("#5b21b6", "#fbcfe8"); glow(W / 2, 330, 220, "rgba(255,237,160,.6)");
-    c.fillStyle = "#2a1b12"; c.beginPath();
-    [[-78,480],[-38,340],[-20,240],[-7,150],[0,70],[7,150],[20,240],[38,340],[78,480],[48,480],[28,400],[0,380],[-28,400],[-48,480]].forEach(([x,y],i) => i ? c.lineTo(W/2+x, y) : c.moveTo(W/2+x, y));
-    c.fill(); c.strokeStyle = "#7a5a3a"; c.lineWidth = 2;
-    for (let y = 150; y < 470; y += 28){ const w = 7 + (y - 70) * 0.2; c.beginPath(); c.moveTo(W/2 - w, y); c.lineTo(W/2 + w, y + 28); c.moveTo(W/2 + w, y); c.lineTo(W/2 - w, y + 28); c.stroke(); }
-    for (let i = 0; i < 3; i++){ c.fillStyle = ["#2563eb", "#fff", "#ef4444"][i];                           // トリコロール
-      c.beginPath(); for (let x = 0; x <= 30; x += 5){ const yy = 30 + Math.sin(t * 5 + x * .2) * 3; x ? c.lineTo(250 + i * 30 + x, yy) : c.moveTo(250 + i * 30, yy); }
-      c.lineTo(280 + i * 30, 90); c.lineTo(250 + i * 30, 90); c.fill(); }
-    c.fillStyle = "#fff"; c.font = "bold 28px serif"; c.textAlign = "center"; c.fillText("Paris", 90, 70);
-  } else if (bgName === "newyork"){
-    sky("#1e1b4b", "#fb923c");
-    for (let i = 0; i < 13; i++){ const x = i * 29 - 6, h = 140 + (i * 53) % 190; c.fillStyle = "#0f172a"; c.fillRect(x, 480 - h, 27, h);
-      for (let y = 480 - h + 8; y < 470; y += 12) for (let k = 0; k < 3; k++) if (Math.sin(i * 7 + y * 3 + k * 5 + Math.floor(t * 2)) > 0.1){ c.fillStyle = "#fde047"; c.fillRect(x + 3 + k * 8, y, 4, 6); } }
-    c.fillStyle = "#fff"; c.font = "bold 26px sans-serif"; c.textAlign = "center"; c.fillText("NEW YORK", W / 2, 70);
-  } else if (bgName === "ocean"){
-    sky("#fde68a", "#fb923c"); c.fillStyle = "#fef08a"; c.beginPath(); c.arc(W / 2, 330, 62, 0, 7); c.fill();
-    const g = c.createLinearGradient(0, 340, 0, H); g.addColorStop(0, "#38bdf8"); g.addColorStop(1, "#1e3a8a"); c.fillStyle = g; c.fillRect(0, 340, W, H - 340);
-    c.strokeStyle = "rgba(255,255,255,.6)"; c.lineWidth = 2;
-    for (let r = 0; r < 7; r++){ c.beginPath(); for (let x = 0; x <= W; x += 8){ const y = 360 + r * 28 + Math.sin(x * .05 + t * 2 + r) * 5; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
-    const bx = 70 + (t * 25) % 240, by = 352 + Math.sin(t * 2) * 3; c.fillStyle = "#fff"; c.beginPath(); c.moveTo(bx, by - 52); c.lineTo(bx + 28, by); c.lineTo(bx, by); c.fill();
-    c.fillStyle = "#7c2d12"; c.fillRect(bx - 20, by, 52, 8);
-  } else if (bgName === "egypt"){
-    sky("#fde68a", "#f59e0b"); c.fillStyle = "#fff7ed"; c.beginPath(); c.arc(70, 110, 38, 0, 7); c.fill();
-    [[120, 480, 150], [250, 480, 110], [60, 480, 80]].forEach(([x, y, h]) => { c.fillStyle = "#d97706"; c.beginPath(); c.moveTo(x - h * .9, y); c.lineTo(x, y - h * 1.5); c.lineTo(x + h * .9, y); c.fill();
-      c.fillStyle = "#92400e"; c.beginPath(); c.moveTo(x, y - h * 1.5); c.lineTo(x + h * .9, y); c.lineTo(x + h * .2, y); c.fill(); });
-    c.fillStyle = "#fbbf24"; c.beginPath(); c.moveTo(0, 480); for (let x = 0; x <= W; x += 10) c.lineTo(x, 450 + Math.sin(x * .03) * 14); c.lineTo(W, 480); c.fill();
-  }
-  c.restore();
+  const im = bgName.img, k = Math.max(W / im.naturalWidth, H / im.naturalHeight) * (1.08 + 0.04 * Math.sin(gt * 0.8));   // ゆっくりズーム
+  const dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+  ctx.save(); ctx.globalAlpha = bgA;
+  ctx.drawImage(im, (W - dw) / 2 + Math.sin(gt * 0.6) * 12, (H - dh) / 2, dw, dh);
+  ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = "#0008";
+  ctx.strokeText("📍 " + bgName.n, W / 2, 125); ctx.fillText("📍 " + bgName.n, W / 2, 125);
+  ctx.restore();
 }
 
 /* ===================== 天気・きり・じしん・さかさま ===================== */
@@ -738,6 +718,8 @@ setAudio();
 $("btnBgm").onclick = e => { bgm.bgmOn = !bgm.bgmOn; setAudio(); e.currentTarget.blur(); };
 $("btnSe").onclick = e => { bgm.seOn = !bgm.seOn; setAudio(); if (bgm.seOn) bgm.se("jump"); e.currentTarget.blur(); };
 $("btnStart").onclick = startGame;
+{ const b = $("btnStart"), label = b.textContent; b.disabled = true; b.textContent = "よみこみ中…";
+  Promise.race([preloadAll(), new Promise(res => setTimeout(res, 10000))]).finally(() => { b.disabled = false; b.textContent = label; }); }
 $("btnRetry").onclick = startGame;
 $("btnRank").onclick = () => showRanking();
 $("btnToRank").onclick = () => showRanking(lastSubmitted.score >= 0 ? lastSubmitted : null);
