@@ -39,7 +39,7 @@
 <body>
 <div id="app">
   <canvas id="cv" width="360" height="640"></canvas>
-  <div id="hud"><div><small>SCORE</small><span id="sc">0</span></div><div style="text-align:center"><small>COMBO</small><span id="cb">0</span></div><div style="text-align:right"><small>SPEED</small><span id="sp">x1.00</span></div></div>
+  <div id="hud"><div><small>回数</small><span id="sc">0</span></div><div style="text-align:center"><small>連続</small><span id="cb">0</span></div><div style="text-align:right"><small>SPEED</small><span id="sp">x1.00</span></div></div>
 
   <!-- タイトル -->
   <div class="ov" id="ovTitle">
@@ -47,18 +47,6 @@
     <p>スペース / 画面タップでジャンプ、長押しでハイジャンプ！<br>ロープが足元を通る瞬間に空中にいればセーフ。頂点で越えるとPERFECT、コインも狙おう。<br>ライフは2つ。視点が変わったり邪魔が入るよ！</p>
     <button id="btnStart">スタート</button>
     <button class="sub" id="btnRank">ランキング</button>
-    <button class="sub" id="btnCal">テンポ調整</button>
-  </div>
-
-  <!-- テンポ調整 -->
-  <div class="ov hide" id="ovCal">
-    <h1 style="font-size:calc(var(--u)*26)">テンポ調整</h1>
-    <p>曲を流しながら、ロープが地面に着く瞬間が<br>曲の拍に合うようにBPMとズレを調整。<br>TAPを拍に合わせて叩くとBPMを自動計測。</p>
-    <div class="row">BPM <input id="inBpm" type="number" step="0.1"> <button class="sub" id="btnTap">TAP</button></div>
-    <div class="row">ズレ(ms) <input id="inOff" type="number" step="10"></div>
-    <div class="row">1周あたり拍数 <input id="inBpr" type="number" step="1" min="1"></div>
-    <button class="sub" id="btnPrev">プレビュー再生</button>
-    <button id="btnCalOk">OK</button>
   </div>
 
   <!-- ゲームオーバー -->
@@ -95,7 +83,7 @@ const FIREBASE_CONFIG = {
 };
 const COLLECTION = "nawatobi_scores";
 
-const DEF = { bpm: 120, offsetMs: 0, beatsPerRev: 2 };          // 曲に合わせて「テンポ調整」で直せる
+
 const TUNE = {
   jumpFrac: 0.42,      // ジャンプ滞空時間 ÷ ロープ1周の時間
   jumpH: 95,           // ジャンプ高さ(px)
@@ -103,9 +91,10 @@ const TUNE = {
   perfectVy: 0.35,     // 上下速度が初速のこの割合以下(頂点付近)ならPERFECT
   holdG: 0.6,          // 長押し中の上昇時の重力倍率(小さいほど高く・長く飛ぶ)
   lives: 2,
-  speedPerJump: 0,     // 0=テンポ一定。上げると跳ぶほど曲が速くなる(例 0.012)。
+  revSec: 1.1,         // 最初のロープ1周の秒数(曲とは無関係)
+  speedPerJump: 0.015, // 1回跳ぶごとの速度アップ(BGMも同じ倍率で速くなる)
   gimmicks: false,     // true でフェイント周・ハヤい周(リズムがずれる仕掛け)が復活
-  maxRate: 1.9,
+  maxRate: 2.2,
   warmupPasses: 2,     // 最初の数回はお試し(判定なし)
 };
 
@@ -118,10 +107,7 @@ bgm.preservesPitch = true;
 function fit(){ app.style.setProperty("--u", (app.clientWidth / 360) + "px"); }
 addEventListener("resize", fit); fit();
 
-const cal = Object.assign({}, DEF, JSON.parse(localStorage.getItem("nawatobi_cal") || "{}"));
-const saveCal = () => localStorage.setItem("nawatobi_cal", JSON.stringify(cal));
-const beatLen = () => 60 / cal.bpm;
-const revMedia = () => beatLen() * cal.beatsPerRev;   // 曲の時間軸での1周
+const revMedia = () => TUNE.revSec;   // 速度1.0のときのロープ1周の秒数
 
 /* ===================== ランキング(Firestore / ローカル) ===================== */
 let fs = null;
@@ -164,7 +150,7 @@ async function showRanking(mine){
 }
 
 /* ===================== 状態 ===================== */
-let state = "title";            // title | cal | play | over
+let state = "title";            // title | play | over
 let phase, rate, gt, lastT, passIdx, score, combo, bestCombo, jumps, perfects, lives;
 let ph, pv, air, held, holdOK, airT, g0, vy0, queued, lastPh;
 let burstLeft, burstNext, warn, shake, rateTarget, feintA, hitFlash;
@@ -186,7 +172,7 @@ function setView(i){ viewIdx = i; camT.yaw = VIEWS[i].yaw; camT.pitch = VIEWS[i]
 function resetGame(){
   rate = 1; rateTarget = 1;
   bgm.currentTime = 0; bgm.playbackRate = 1; bgm.muted = false;
-  phase = (-cal.offsetMs/1000) / revMedia();
+  phase = 0;
   passIdx = Math.floor(phase);
   gt = 0; score = combo = bestCombo = jumps = perfects = 0; lives = TUNE.lives;
   ph = pv = lastPh = 0; air = false; held = false; holdOK = false; airT = 0; g0 = vy0 = 1; queued = -9;
@@ -235,12 +221,11 @@ function onPass(n){
       const perfect = Math.abs(pv) <= TUNE.perfectVy * vy0;      // 頂点付近で越えた
       combo++; bestCombo = Math.max(bestCombo, combo); cleared++;
       if (cleared === 100){ popup("100回突破！みんなおどるよ♪", W/2, 130, "#f9a8d4"); burst(W/2, 300, 30, "#f9a8d4"); }
-      const gain = (100 + (perfect ? 50 : 0)) * mult();
-      score += gain;
+      score = cleared;
       const p = proj(0, ph, 0);
-      if (perfect){ perfects++; popup("PERFECT! +" + gain, W/2, 200, "#ffd84a"); flash = 0.25; burst(p.x, p.y, 14); }
-      else popup("+" + gain, W/2, 215, "#fff");
-      if (combo % 10 === 0) popup("x" + mult() + " COMBO!", W/2, 170, "#7dd3fc");
+      if (perfect){ perfects++; popup("PERFECT!", W/2, 200, "#ffd84a"); flash = 0.25; burst(p.x, p.y, 14); }
+      else if (cleared % 5 === 0) popup(cleared + "回！", W/2, 215, "#fff");
+      if (combo % 10 === 0) popup(combo + "連続！", W/2, 170, "#7dd3fc");
       rateTarget = Math.min(TUNE.maxRate, 1 + TUNE.speedPerJump * (n - TUNE.warmupPasses + 1));
     }
   }
@@ -282,7 +267,7 @@ function gameOver(){
   setTimeout(() => {
     $("ovMsg").textContent = "ロープにひっかかった！";
     $("finalScore").textContent = score;
-    $("finalInfo").textContent = `最大コンボ ${bestCombo} ／ PERFECT ${perfects} 回 ／ 速度 x${rate.toFixed(2)}`;
+    $("finalInfo").textContent = `最大連続 ${bestCombo} ／ PERFECT ${perfects} 回 ／ 速度 x${rate.toFixed(2)}`;
     $("inName").value = localStorage.getItem("nawatobi_name") || "";
     $("submitMsg").textContent = ""; $("btnSubmit").disabled = score <= 0;
     show("ovOver");
@@ -291,7 +276,7 @@ function gameOver(){
 
 function update(dt){
   rate += (rateTarget - rate) * Math.min(1, dt * 3);
-  if (state === "play" || state === "cal") bgm.playbackRate = Math.max(0.25, Math.min(4, rate));
+  if (state === "play") bgm.playbackRate = Math.max(0.25, Math.min(4, rate));
   gt += dt;
   const k = Math.min(1, dt * 3);
   cam.yaw += (camT.yaw - cam.yaw) * k; cam.pitch += (camT.pitch - cam.pitch) * k;
@@ -309,18 +294,13 @@ function update(dt){
     // コイン取得
     if (coin){ coin.t += dt;
       if (Math.min(lastPh, ph) - 14 <= coin.h && coin.h <= Math.max(lastPh, ph) + 14 && air){
-        const g = 300 * mult(); score += g; const p = proj(0, coin.h, 0);
-        popup("COIN +" + g, W/2, 250, "#fde047"); burst(p.x, p.y, 10, "#fde047"); coin = null; } }
+        const p = proj(0, coin.h, 0), heal = lives < TUNE.lives; if (heal) lives++;
+        popup(heal ? "COIN ♥回復！" : "COIN!", W/2, 250, "#fde047"); burst(p.x, p.y, 10, "#fde047"); coin = null; } }
 
     // ロープ位相
     const speedMul = burstLeft > 0 ? 1.5 : 1;
     const prev = phase;
     phase += dt * rate * speedMul / revMedia();
-    if (speedMul === 1 && !bgm.paused && burstLeft === 0 && !burstNext){
-      const target = (bgm.currentTime - cal.offsetMs/1000) / revMedia();
-      const d = (target - phase) - Math.round(target - phase);
-      if (Math.abs(d) < 0.25) phase += d * Math.min(1, dt * 1.5);
-    }
     const a = Math.floor(prev), b = Math.floor(phase);
     for (let n = a + 1; n <= b && state === "play"; n++){ passIdx = n; onPass(n); }
 
@@ -330,10 +310,6 @@ function update(dt){
     for (const bd of birds){ if (bd.delay > 0) bd.delay -= dt; else bd.x += bd.vx * dt; }
     birds = birds.filter(bd => bd.x > -200 && bd.x < W + 200);
     if (viewShow > 0) viewShow -= dt;
-  } else if (state === "cal"){
-    phase += dt * rate / revMedia();
-    const target = (bgm.currentTime - cal.offsetMs/1000) / revMedia();
-    phase += ((target - phase) - Math.round(target - phase)) * Math.min(1, dt*2);
   } else if (state === "over"){
     bgm.playbackRate = Math.max(0.25, bgm.playbackRate - dt * 0.8);
     if (bgm.playbackRate <= 0.3) bgm.pause();
@@ -371,12 +347,28 @@ function ropePoints(){
   return pts;
 }
 function drawRopeSegs(pts, front, pd){
-  ctx.strokeStyle = (burstLeft > 0 || burstNext) ? "#f87171" : "#fbbf24"; ctx.lineCap = "round";
+  // 太い「よりなわ」: こげ茶のふち + 麻色 + 斜めのより目
+  ctx.lineCap = "round";
   for (let i = 0; i < pts.length - 1; i++){
     const a = pts[i], b = pts[i+1];
     if ((((a.d + b.d) / 2) > pd) !== front) continue;
-    const w = 5 * (a.f + b.f) / 2; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    ctx.globalAlpha = .45; ctx.lineWidth = w * .6; ctx.beginPath(); ctx.moveTo(a.x + (rn(i)-.5)*3, a.y + (rn(i+50)-.5)*3); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.globalAlpha = 1;
+    const f = (a.f + b.f) / 2, w = 9 * f;
+    ctx.strokeStyle = "#5a3a1a"; ctx.lineWidth = w + 3.5; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.strokeStyle = (i % 2) ? "#e0b36a" : "#c8924a"; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, tx = dx / L, ty = dy / L;
+    ctx.strokeStyle = "#7a4e22"; ctx.lineWidth = 1.8 * f; ctx.beginPath();
+    ctx.moveTo(a.x - nx*w*.45 - tx*2, a.y - ny*w*.45 - ty*2); ctx.lineTo(a.x + nx*w*.45 + tx*3, a.y + ny*w*.45 + ty*3); ctx.stroke();
+  }
+  if (burstLeft > 0 || burstNext){ ctx.globalAlpha = .35; ctx.strokeStyle = "#f87171"; ctx.lineWidth = 3;
+    ctx.beginPath(); pts.forEach((q,i) => i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y)); ctx.stroke(); ctx.globalAlpha = 1; }
+}
+/* 縄の持ち手(木のグリップ) */
+function drawHandles(){
+  for (const sx of [-1, 1]){
+    const a = proj(sx*GX, HH - 13, 0), b = proj(sx*GX, HH + 13, 0), f = a.f;
+    capsule(a, b, 11*f, "#a8602c", "#3b2210", 7);
+    capsule(proj(sx*GX, HH + 9, 0), proj(sx*GX, HH + 13, 0), 11*f, "#d9a05b", "#3b2210", 9);
+    blob(proj(sx*GX - sx*0, HH, 0), 6.5*f, 6.5*f, "#fcd9b6", INK, 11 + sx);   // 手がにぎる
   }
 }
 /* ---- クレヨン風の描画ヘルパー（線がゆらゆら動く） ---- */
@@ -526,6 +518,7 @@ function render(){
     { d: pd, f: () => cat(ph, ph + (air ? 62 : 44)) },
   ].sort((a,b) => a.d - b.d);
   for (const it of items) it.f();
+  drawHandles();
   drawRopeSegs(pts, true, pd);
 
   for (const p of parts){ ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 4, 4); }
@@ -557,7 +550,7 @@ function render(){
   ctx.fillStyle = "#ffd84a"; ctx.fillRect(40, 575, 280 * frac, 8);
   ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif";
   ctx.fillText("ゲージが満タン＝ロープが足元を通る瞬間", W/2, 600);
-  ctx.fillText(`COMBO倍率 x${mult()}　／　長押しでハイジャンプ`, W/2, 620);
+  ctx.fillText("長押しでハイジャンプ／コインでハート回復", W/2, 620);
 
   for (const p of popups){ ctx.globalAlpha = Math.min(1, p.life*2); ctx.fillStyle = p.c; ctx.font = "bold 22px sans-serif"; ctx.fillText(p.t, p.x, p.y); }
   ctx.globalAlpha = 1;
@@ -587,26 +580,6 @@ $("btnSubmit").onclick = async () => {
   catch(e){ console.error(e); $("submitMsg").textContent = "登録に失敗しました"; $("btnSubmit").disabled = false; }
 };
 
-// テンポ調整
-let taps = [];
-function openCal(){
-  $("inBpm").value = cal.bpm; $("inOff").value = cal.offsetMs; $("inBpr").value = cal.beatsPerRev;
-  show("ovCal"); state = "cal"; rate = rateTarget = 1; bgm.playbackRate = 1;
-}
-$("btnCal").onclick = openCal;
-$("btnPrev").onclick = () => { bgm.paused ? (bgm.currentTime = 0, bgm.play()) : bgm.pause(); };
-$("btnTap").onclick = () => {
-  const t = performance.now(); if (taps.length && t - taps[taps.length-1] > 2000) taps = [];
-  taps.push(t); if (taps.length > 12) taps.shift();
-  if (taps.length >= 4){
-    const iv = []; for (let i=1;i<taps.length;i++) iv.push(taps[i]-taps[i-1]);
-    iv.sort((a,b)=>a-b); const med = iv[Math.floor(iv.length/2)];
-    cal.bpm = Math.round(60000 / med * 10) / 10; $("inBpm").value = cal.bpm;
-  }
-};
-for (const [id,key] of [["inBpm","bpm"],["inOff","offsetMs"],["inBpr","beatsPerRev"]])
-  $(id).oninput = e => { const v = parseFloat(e.target.value); if (v > 0 || key === "offsetMs") cal[key] = v; };
-$("btnCalOk").onclick = () => { saveCal(); bgm.pause(); state = "title"; show("ovTitle"); };
 </script>
 </body>
 </html>
