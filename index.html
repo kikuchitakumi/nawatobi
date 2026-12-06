@@ -225,7 +225,7 @@ let phase, rate, gt, lastT, passIdx, score, combo, bestCombo, jumps, perfects, l
 let ph, pv, air, held, holdOK, airT, g0, vy0, queued, lastPh;
 let burstLeft, burstNext, warn, shake, rateTarget, feintA, hitFlash;
 let shownStage = 0, popups, parts, flash, cleared, danceA, flames = [];
-let birds, bgName, bgT, bgDur, muteT, nextEvent, nextView, viewName, viewShow, fxName = null, fxT = 0, fxDur = 1, fxAxis = 0;
+let birds, bgName, bgT, bgDur, muteT, nextEvent, nextView, viewName, viewShow, fxName = null, fxT = 0, fxDur = 1, fxAxis = 0, bestPrev = 0, recordT = 0, recordHit = false;
 const cam = { yaw: 0, pitch: 0 }, camT = { yaw: 0, pitch: 0 };
 const lastSubmitted = { name:"", score:-1 };
 
@@ -248,6 +248,7 @@ function resetGame(){
   ph = pv = lastPh = 0; air = false; held = false; holdOK = false; airT = 0; g0 = vy0 = 1; queued = -9;
   burstLeft = 0; burstNext = false; warn = 0; shake = 0; feintA = 0; hitFlash = 0;
   shownStage = 0; GX = 140; zoom = 1; popups = []; parts = []; flash = 0; cleared = 0; danceA = 0; flames = [];
+  bestPrev = +localStorage.getItem("nawatobi_best") || 0; recordT = 0; recordHit = false;
   birds = []; bgName = null; fxName = null; fxT = 0; bgT = bgDur = muteT = 0; nextEvent = 0; nextView = 0;
   cam.yaw = camT.yaw = 0; cam.pitch = camT.pitch = 0; viewIdx = 0; viewName = ""; viewShow = 0;
 }
@@ -273,6 +274,7 @@ cv.addEventListener("pointerdown", e => { e.preventDefault(); press(); });
 addEventListener("pointerup", release); addEventListener("pointercancel", release);
 
 /* ===================== ゲーム進行 ===================== */
+const REC_DUR = 3.6;
 const mult = () => Math.min(5, 1 + Math.floor(combo / 10));
 const revReal = () => revMedia() / rate;
 function popup(t, x, y, c){ popups.push({ t, x, y, c, life: 0.9 }); }
@@ -292,6 +294,7 @@ function onPass(n){
       combo++; bestCombo = Math.max(bestCombo, combo); cleared++;
       if (cleared === 101){ popup("101回！らくがきがおどる♪", W/2, 130, "#f9a8d4"); burst(W/2, 300, 30, "#f9a8d4"); }
       score = cleared;
+      if (!recordHit && bestPrev > 0 && cleared > bestPrev){ recordHit = true; recordT = REC_DUR; shake = 0.25; }
       if (cleared % 10 === 0 && cleared <= (MAXJ - 1) * 10) popup(jumperCount() + "匹にふえた！", W/2, 100, "#f9a8d4");
       const p = proj(0, ph, 0);
       if (perfect){ perfects++; popup("PERFECT!", W/2, 200, "#ffd84a"); flash = 0.25; burst(p.x, p.y, 14); }
@@ -334,8 +337,10 @@ function onPass(n){
 
 function gameOver(){
   state = "over"; shake = 0.4; bgm.muted = false;
+  const newRec = bestPrev > 0 && score > bestPrev;
+  if (score > bestPrev) localStorage.setItem("nawatobi_best", score);
   setTimeout(() => {
-    $("ovMsg").textContent = "ロープにひっかかった！";
+    $("ovMsg").textContent = newRec ? "🎉 新記録！ 🎉" : "ロープにひっかかった！";
     $("finalScore").textContent = score;
     $("finalInfo").textContent = `跳んだ ${cleared} 回 ／ 最大連続 ${bestCombo} ／ PERFECT ${perfects} 回 ／ 速度 x${rate.toFixed(2)}`;
     $("inName").value = localStorage.getItem("nawatobi_name") || "";
@@ -385,6 +390,7 @@ function update(dt){
   }
   if (cleared >= 101 && state !== "title") danceA = Math.min(1, danceA + dt * 2);
   warn = Math.max(0, warn - dt * 0.8); shake = Math.max(0, shake - dt);
+  recordT = Math.max(0, recordT - dt);
   flash = Math.max(0, flash - dt); hitFlash = Math.max(0, hitFlash - dt);
   for (const p of popups){ p.life -= dt; p.y -= dt * 40; }
   popups = popups.filter(p => p.life > 0);
@@ -693,13 +699,23 @@ function render(){
   if (muteT > 0){ ctx.font = "26px sans-serif"; ctx.fillText("🔇", 30, 100); }
   if (viewShow > 0){ ctx.globalAlpha = Math.min(1, viewShow); ctx.fillStyle = "#7dd3fc"; ctx.font = "bold 16px sans-serif"; ctx.fillText("カメラ：" + viewName, W/2, 88); ctx.globalAlpha = 1; }
 
-  const frac = phase - Math.floor(phase);
-  ctx.fillStyle = "#fff3"; ctx.fillRect(40, 575, 280, 8);
-  ctx.fillStyle = "#ffd84a"; ctx.fillRect(40, 575, 280 * frac, 8);
   ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif";
   ctx.fillText("ロープが足元に来る前にジャンプ！", W/2, 600);
   ctx.fillText("10回ごとに仲間がふえるよ！", W/2, 620);
 
+  if (recordT > 0){   // 新記録: スポットライト演出
+    const t = REC_DUR - recordT, a = Math.min(1, t * 3, recordT * 2);
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = "rgba(0,0,0,.78)"; ctx.fillRect(0, 0, W, H);
+    const g = ctx.createRadialGradient(W/2, 300, 10, W/2, 300, 200); g.addColorStop(0, "rgba(255,244,190,.55)"); g.addColorStop(1, "rgba(255,244,190,0)");
+    ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(W/2 - 20, 0); ctx.lineTo(W/2 + 20, 0); ctx.lineTo(W/2 + 210, H); ctx.lineTo(W/2 - 210, H); ctx.fill(); ctx.fillRect(0, 100, W, 400);
+    ctx.globalCompositeOperation = "source-over"; ctx.restore();
+    const z = t < .35 ? 3 - t / .35 * 2 : 1 + Math.sin((t - .35) * 20) * Math.max(0, .1 - (t - .35) * .1);
+    const word = (txt, y, size, fill, stroke) => { ctx.font = `bold ${size}px sans-serif`; ctx.lineJoin = "round"; ctx.lineWidth = size / 6; ctx.strokeStyle = stroke; ctx.strokeText(txt, 0, y); ctx.fillStyle = fill; ctx.fillText(txt, 0, y); };
+    ctx.save(); ctx.globalAlpha = a; ctx.textAlign = "center"; ctx.translate(W/2 + (t < .6 ? (Math.random() - .5) * 10 : 0), 300); ctx.scale(z, z);
+    word("NEW", -20, 60, "#fff", "#000"); word("RECORD!", 38, 52, "#ffd84a", "#7c2d12"); ctx.restore();
+    if (t > .6){ ctx.globalAlpha = a; ctx.font = "bold 20px sans-serif"; ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(score + "回 ここがあたらしい頂点！", W/2, 370); ctx.globalAlpha = 1; }
+  }
   for (const p of popups){ ctx.globalAlpha = Math.min(1, p.life*2); ctx.fillStyle = p.c; ctx.font = "bold 22px sans-serif"; ctx.fillText(p.t, p.x, p.y); }
   ctx.globalAlpha = 1;
   if (warn > 0 && state === "play"){ ctx.globalAlpha = Math.min(1, warn*2); ctx.fillStyle = "#f87171"; ctx.font = "bold 34px sans-serif"; ctx.fillText("ハヤいよ！", W/2, 150); ctx.globalAlpha = 1; }
