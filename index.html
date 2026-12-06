@@ -103,7 +103,8 @@ const TUNE = {
   perfectVy: 0.35,     // 上下速度が初速のこの割合以下(頂点付近)ならPERFECT
   holdG: 0.6,          // 長押し中の上昇時の重力倍率(小さいほど高く・長く飛ぶ)
   lives: 2,
-  speedPerJump: 0.012, // 1回跳ぶごとの曲速度アップ
+  speedPerJump: 0,     // 0=テンポ一定。上げると跳ぶほど曲が速くなる(例 0.012)。
+  gimmicks: false,     // true でフェイント周・ハヤい周(リズムがずれる仕掛け)が復活
   maxRate: 1.9,
   warmupPasses: 2,     // 最初の数回はお試し(判定なし)
 };
@@ -249,11 +250,11 @@ function onPass(n){
   // ハヤい周(3周を1.5倍速=2周分の時間で曲の拍に戻る)
   if (burstLeft > 0) burstLeft--;
   if (burstNext){ burstNext = false; burstLeft = 3; }
-  if (burstLeft === 0 && !burstNext && n >= 8 && Math.random() < 0.18){ burstNext = true; warn = 1; }
+  if (burstLeft === 0 && !burstNext && TUNE.gimmicks && n >= 8 && Math.random() < 0.18){ burstNext = true; warn = 1; }
 
   // フェイント周: 通過のタイミングは同じで、途中の動きだけが違う
   feintA = 0;
-  if (n >= 6 && burstLeft === 0 && !burstNext && Math.random() < 0.28)
+  if (TUNE.gimmicks && n >= 6 && burstLeft === 0 && !burstNext && Math.random() < 0.28)
     feintA = [1, 1.7, -0.9][Math.floor(Math.random() * 3)];   // 1:天井でためる 1.7:途中で逆走 -0.9:地面でもたつく
 
   // コイン(普通ジャンプの頂点 or 長押しジャンプでしか届かない高さ)
