@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="UTF-8"><title>新記録演出 6パターン</title>
+<style>
+body{margin:0;background:#0b0d1a;color:#fff;font-family:"Yu Gothic","Meiryo",sans-serif;display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px}
+canvas{background:#1b2340;width:min(92vw,calc(70vh*9/16));aspect-ratio:9/16;border-radius:8px}
+.b{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+button{font:inherit;font-weight:bold;color:#fff;background:#ef4444;border:0;border-radius:20px;padding:8px 14px;cursor:pointer}
+button.on{background:#f59e0b}
+#nm{font-size:16px;height:22px;color:#ffd84a}
+</style></head><body>
+<div id="nm">ボタンで演出を再生（キー 1〜6 も可）</div>
+<canvas id="c" width="360" height="640"></canvas>
+<div class="b" id="bs"></div>
+<script>
+const c=document.getElementById("c"),x=c.getContext("2d"),W=360,H=640;
+const NAMES=["① にじいろドーン","② 花火","③ 王冠がふってくる","④ スポットライト","⑤ リボン＋紙ふぶき雨","⑥ ネオン衝撃波"];
+let cur=-1,t0=0,P=[];const R=Math.random,sc=11;
+const SCORE=87;
+function start(i){cur=i;t0=performance.now()/1000;P=[];document.getElementById("nm").textContent=NAMES[i];
+  [...document.querySelectorAll("#bs button")].forEach((b,k)=>b.classList.toggle("on",k===i));
+  if(i===0)for(let k=0;k<4;k++)conf(W/2+(k-1.5)*70,260,30,["#ffd84a","#f9a8d4","#7dd3fc","#86efac"][k]);
+  if(i===4)for(let k=0;k<150;k++)P.push({x:R()*W,y:-R()*500,vx:(R()-.5)*30,vy:120+R()*160,c:`hsl(${R()*360},90%,60%)`,w:5+R()*5,r:R()*6,vr:(R()-.5)*10,l:99});
+}
+function conf(px,py,n,col){for(let i=0;i<n;i++)P.push({x:px,y:py,vx:(R()-.5)*320,vy:-R()*280-40,c:col,w:5,r:0,vr:(R()-.5)*12,l:1.4,g:600});}
+function star(px,py,r,rot,col){x.fillStyle=col;x.beginPath();for(let i=0;i<8;i++){const a=rot+i*Math.PI/4,rr=i%2?r*.35:r;x.lineTo(px+Math.cos(a)*rr,py+Math.sin(a)*rr);}x.closePath();x.fill();}
+function title(txt,px,py,size,fill,stroke){x.font=`bold ${size}px sans-serif`;x.textAlign="center";x.lineJoin="round";x.lineWidth=size/6;x.strokeStyle=stroke;x.strokeText(txt,px,py);x.fillStyle=fill;x.fillText(txt,px,py);}
+function sub(txt,py){x.font="bold 20px sans-serif";x.fillStyle="#fff";x.textAlign="center";x.fillText(txt,W/2,py);}
+let last=0;
+function frame(now){now/=1000;const dt=Math.min(.05,now-last);last=now;const t=now-t0;
+  x.clearRect(0,0,W,H);
+  // 疑似ゲーム背景
+  x.fillStyle="#222";x.fillRect(0,470,W,170);x.fillStyle="#fb923c";x.beginPath();x.arc(W/2,430+Math.sin(now*6)*4,34,0,7);x.fill();
+  x.strokeStyle="#b5541c";x.lineWidth=8;x.beginPath();x.ellipse(W/2,380,110,90,0,0,Math.PI,true);x.stroke();
+  if(cur>=0)draw(t,dt);
+  requestAnimationFrame(frame);}
+function stepP(dt){for(const p of P){p.l-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.g||0)*dt;p.r+=p.vr*dt;}P=P.filter(p=>p.l>0&&p.y<H+20);
+  for(const p of P){x.save();x.translate(p.x,p.y);x.rotate(p.r);x.globalAlpha=Math.min(1,p.l*2);x.fillStyle=p.c;x.fillRect(-p.w/2,-p.w/4,p.w,p.w/2);x.restore();}x.globalAlpha=1;}
+function draw(t,dt){
+  if(cur===0){ // にじいろ
+    const a=Math.min(1,(3-t)*2),s=1+Math.max(0,.4-t)*5+Math.sin(t*12)*.04;
+    if(t>3){return;}
+    stepP(dt);x.save();x.globalAlpha=Math.max(0,a);x.translate(W/2,230);x.rotate(Math.sin(t*6)*.05);x.scale(s,s);
+    x.font="bold 44px sans-serif";x.textAlign="center";x.lineWidth=8;x.strokeStyle="#c2410c";x.strokeText("NEW RECORD!",0,0);
+    x.fillStyle=`hsl(${(t*300)%360},95%,65%)`;x.fillText("NEW RECORD!",0,0);x.font="bold 20px sans-serif";x.fillStyle="#fff";x.fillText("じこベスト更新 "+SCORE+"回",0,32);x.restore();
+  }
+  if(cur===1){ // 花火
+    if(t>4)return;
+    if(Math.floor(t*4)!==Math.floor((t-dt)*4)&&t<3){const fx=60+R()*240,fy=100+R()*200,col=`hsl(${R()*360},95%,62%)`;for(let i=0;i<46;i++){const a=i/46*7,v=80+R()*120;P.push({x:fx,y:fy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c:col,w:4,r:0,vr:0,l:1.1,g:120});}}
+    stepP(dt);const s=Math.min(1,t*3);x.save();x.globalAlpha=Math.min(1,(4-t));x.translate(W/2,300);x.scale(s,s);
+    title("NEW RECORD",0,0,40,"#ffd84a","#7c2d12");x.font="bold 22px sans-serif";x.fillStyle="#fff";x.fillText(SCORE+"回！",0,34);x.restore();
+  }
+  if(cur===2){ // 王冠
+    if(t>4)return;
+    const ty=Math.min(200,-80+t*t*900);let y=ty;if(t>.5){y=200+Math.sin((t-.5)*14)*Math.max(0,8-(t-.5)*14);}
+    x.save();x.globalAlpha=Math.min(1,4-t);x.translate(W/2,y);const k=1.5;x.scale(k,k);
+    x.fillStyle="#fbbf24";x.strokeStyle="#92400e";x.lineWidth=3;x.beginPath();x.moveTo(-40,30);x.lineTo(-46,-24);x.lineTo(-22,0);x.lineTo(0,-34);x.lineTo(22,0);x.lineTo(46,-24);x.lineTo(40,30);x.closePath();x.fill();x.stroke();
+    for(const [gx,col] of [[-22,"#ef4444"],[0,"#3b82f6"],[22,"#22c55e"]]){x.fillStyle=col;x.beginPath();x.arc(gx,14,6,0,7);x.fill();}
+    x.restore();
+    if(t>.5)for(let i=0;i<6;i++){const a=t*3+i*1.05,rr=70+Math.sin(t*5+i)*10;x.globalAlpha=Math.min(1,4-t);star(W/2+Math.cos(a)*rr*1.3,230+Math.sin(a)*rr*.6,8+4*Math.sin(t*8+i),t*4,"#fff7ae");}
+    x.globalAlpha=Math.min(1,4-t);if(t>.5){title("NEW RECORD!",W/2,340,38,"#fde68a","#92400e");sub("じこベスト "+SCORE+"回",375);}x.globalAlpha=1;
+  }
+  if(cur===3){ // スポットライト
+    if(t>4)return;const a=Math.min(1,t*3,(4-t)*2);
+    x.save();x.globalAlpha=a;x.fillStyle="rgba(0,0,0,.78)";x.fillRect(0,0,W,H);
+    const g=x.createRadialGradient(W/2,300,10,W/2,300,200);g.addColorStop(0,"rgba(255,244,190,.55)");g.addColorStop(1,"rgba(255,244,190,0)");
+    x.globalCompositeOperation="lighter";x.fillStyle=g;x.beginPath();x.moveTo(W/2-20,0);x.lineTo(W/2+20,0);x.lineTo(W/2+210,H);x.lineTo(W/2-210,H);x.fill();x.fillRect(0,100,W,400);
+    x.globalCompositeOperation="source-over";x.restore();
+    const z=t<.35?3-t/.35*2:1+Math.sin((t-.35)*20)*Math.max(0,.1-(t-.35)*.1);
+    x.save();x.globalAlpha=a;x.translate(W/2+(t<.6?(R()-.5)*10:0),300);x.scale(z,z);title("NEW",0,-20,60,"#fff","#000");title("RECORD!",0,38,52,"#ffd84a","#7c2d12");x.restore();
+    x.globalAlpha=a;if(t>.6)sub(SCORE+"回 ここがあたらしい頂点！",370);x.globalAlpha=1;
+  }
+  if(cur===4){ // リボン＋紙ふぶき雨
+    if(t>5)return;P.forEach(p=>p.l=Math.max(p.l,t>3.5?0.5:99));stepP(dt);
+    const a=Math.min(1,(5-t)*2),s=Math.min(1,t*4),w=W*1.1*s;
+    x.save();x.globalAlpha=a;x.translate(W/2,250);x.rotate(-.1);
+    x.fillStyle="#dc2626";x.fillRect(-w/2,-34,w,68);x.fillStyle="#991b1b";x.fillRect(-w/2,26,w,8);x.fillStyle="#fecaca";x.fillRect(-w/2,-34,w,5);
+    if(s>.9)title("NEW RECORD!",0,12,36,"#fff","#7f1d1d");x.restore();
+    x.globalAlpha=a;if(t>.5){x.save();x.translate(W/2,330);x.rotate(-.1);x.fillStyle="#fbbf24";x.beginPath();x.arc(0,0,38,0,7);x.fill();x.fillStyle="#92400e";x.font="bold 34px sans-serif";x.textAlign="center";x.fillText(SCORE,0,12);x.restore();}x.globalAlpha=1;
+  }
+  if(cur===5){ // ネオン衝撃波
+    if(t>4)return;const a=Math.min(1,(4-t)*2);
+    if(t<.15){x.fillStyle=`rgba(255,255,255,${1-t/.15})`;x.fillRect(0,0,W,H);}
+    for(let i=0;i<3;i++){const tt=t-i*.18;if(tt>0&&tt<1){x.strokeStyle=`rgba(0,255,255,${(1-tt)*a})`;x.lineWidth=6*(1-tt)+1;x.beginPath();x.arc(W/2,260,tt*330,0,7);x.stroke();}}
+    x.save();x.globalAlpha=a;x.translate(W/2,260);const sl=t<.25?(1+(1-t/.25)*2.5):1,fl=(t>.25&&R()<.08)?.4:1;x.scale(sl,sl);x.globalAlpha=a*fl;
+    x.font="bold 42px sans-serif";x.textAlign="center";x.shadowColor="#0ff";x.shadowBlur=24;x.fillStyle="#e0ffff";x.fillText("NEW RECORD",0,0);
+    x.shadowColor="#f0f";x.fillStyle="#ffd6ff";x.font="bold 24px sans-serif";x.fillText("▶ "+SCORE+" JUMPS ◀",0,40);
+    if(R()<.15){x.shadowBlur=0;x.fillStyle="rgba(255,0,120,.7)";x.fillRect(-150,-30+R()*60,300,3);}
+    x.restore();x.shadowBlur=0;
+    x.fillStyle="rgba(0,0,0,.12)";for(let y=0;y<H;y+=4)x.fillRect(0,y,W,1);
+  }
+}
+const bs=document.getElementById("bs");
+NAMES.forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>start(i);bs.appendChild(b);});
+const all=document.createElement("button");all.textContent="全部つづけて";all.style.background="#475569";all.onclick=()=>{let i=0;start(0);const iv=setInterval(()=>{i++;if(i>5){clearInterval(iv);return;}start(i);},4200);};bs.appendChild(all);
+addEventListener("keydown",e=>{if(e.key>="1"&&e.key<="6")start(+e.key-1);});
+requestAnimationFrame(frame);start(0);
+</script></body></html>
