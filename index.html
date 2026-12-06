@@ -154,7 +154,7 @@ let state = "title";            // title | play | over
 let phase, rate, gt, lastT, passIdx, score, combo, bestCombo, jumps, perfects, lives;
 let ph, pv, air, held, holdOK, airT, g0, vy0, queued, lastPh;
 let burstLeft, burstNext, warn, shake, rateTarget, feintA, hitFlash;
-let coin, popups, parts, flash, cleared, danceA;
+let coin, popups, parts, flash, cleared, danceA, flames = [];
 let birds, darkT, darkDur, muteT, nextEvent, nextView, viewName, viewShow;
 const cam = { yaw: 0, pitch: 0 }, camT = { yaw: 0, pitch: 0 };
 const lastSubmitted = { name:"", score:-1 };
@@ -177,7 +177,7 @@ function resetGame(){
   gt = 0; score = combo = bestCombo = jumps = perfects = 0; lives = TUNE.lives;
   ph = pv = lastPh = 0; air = false; held = false; holdOK = false; airT = 0; g0 = vy0 = 1; queued = -9;
   burstLeft = 0; burstNext = false; warn = 0; shake = 0; feintA = 0; hitFlash = 0;
-  coin = null; popups = []; parts = []; flash = 0; cleared = 0; danceA = 0;
+  coin = null; popups = []; parts = []; flash = 0; cleared = 0; danceA = 0; flames = [];
   birds = []; darkT = darkDur = muteT = 0; nextEvent = 10; nextView = 6;
   cam.yaw = camT.yaw = 0; cam.pitch = camT.pitch = 0; viewIdx = 0; viewName = ""; viewShow = 0;
 }
@@ -322,6 +322,11 @@ function update(dt){
   popups = popups.filter(p => p.life > 0);
   for (const p of parts){ p.l -= dt; p.x += p.vx*dt; p.y += p.vy*dt; p.vy += 600*dt; }
   parts = parts.filter(p => p.l > 0);
+  { const pts = ropePoints(), n = state === "play" ? 5 : 2;   // ロープの炎
+    for (let i = 0; i < n && flames.length < 320; i++){ const q = pts[1 + Math.floor(Math.random() * (pts.length - 2))];
+      flames.push({ x: q.x + (Math.random()-.5)*6, y: q.y, vx: (Math.random()-.5)*34, vy: -(50 + Math.random()*70), l: 0.5, m: 0.5, sz: (6 + Math.random()*8) * q.f }); }
+    for (const f of flames){ f.l -= dt; f.x += f.vx*dt; f.y += f.vy*dt; }
+    flames = flames.filter(f => f.l > 0); }
 
   $("sc").textContent = score; $("cb").textContent = combo; $("sp").textContent = "x" + rate.toFixed(2);
 }
@@ -354,15 +359,24 @@ function drawRopeSegs(pts, front, pd){
     if ((((a.d + b.d) / 2) > pd) !== front) continue;
     const f = (a.f + b.f) / 2, w = 9 * f;
     ctx.strokeStyle = "#5a3a1a"; ctx.lineWidth = w + 3.5; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    ctx.strokeStyle = (i % 2) ? "#e0b36a" : "#c8924a"; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.shadowColor = "#ff7a00"; ctx.shadowBlur = 14; ctx.strokeStyle = (i % 2) ? "#b5541c" : "#8f3f14"; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.shadowBlur = 0;
     const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, tx = dx / L, ty = dy / L;
-    ctx.strokeStyle = "#7a4e22"; ctx.lineWidth = 1.8 * f; ctx.beginPath();
+    ctx.strokeStyle = "#ffb347"; ctx.lineWidth = 1.8 * f; ctx.beginPath();
     ctx.moveTo(a.x - nx*w*.45 - tx*2, a.y - ny*w*.45 - ty*2); ctx.lineTo(a.x + nx*w*.45 + tx*3, a.y + ny*w*.45 + ty*3); ctx.stroke();
   }
   if (burstLeft > 0 || burstNext){ ctx.globalAlpha = .35; ctx.strokeStyle = "#f87171"; ctx.lineWidth = 3;
     ctx.beginPath(); pts.forEach((q,i) => i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y)); ctx.stroke(); ctx.globalAlpha = 1; }
 }
 /* 縄の持ち手(木のグリップ) */
+function drawFlames(){
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const f of flames){ const t = f.l / f.m, r = f.sz * (0.35 + 0.65 * t);
+    const col = t > 0.6 ? "255,235,140" : t > 0.3 ? "255,140,30" : "220,50,20";
+    const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
+    g.addColorStop(0, `rgba(${col},${0.85 * t + 0.1})`); g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(f.x, f.y, r * 0.8, r * 1.3, 0, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
 function drawHandles(){
   for (const sx of [-1, 1]){
     const a = proj(sx*GX, HH - 13, 0), b = proj(sx*GX, HH + 13, 0), f = a.f;
@@ -519,6 +533,7 @@ function render(){
   ].sort((a,b) => a.d - b.d);
   for (const it of items) it.f();
   drawHandles();
+  drawFlames();
   drawRopeSegs(pts, true, pd);
 
   for (const p of parts){ ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 4, 4); }
