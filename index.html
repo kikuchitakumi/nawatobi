@@ -305,18 +305,16 @@ function onPass(n){
   }
   if (state !== "play") return;
   // 20回ごとのステージ: 0=ノーマル 1=どうぶつ 2=背景妨害 3=逆まわし 4=ぜんぶランダム 5=ぜんぶ+らくがきダンス
-  // 21〜 どうぶつ / 41〜 背景 / 61〜 逆まわし / 81〜 天気 / 91〜 きり・じしん・さかさま / 101〜 ぜんぶランダム
-  const st = cleared <= 20 ? 0 : cleared <= 40 ? 1 : cleared <= 60 ? 2 : cleared <= 80 ? 3 : cleared <= 90 ? 4 : cleared <= 100 ? 5 : 6, ALL = st >= 6;
+  // 21〜 どうぶつ / 41〜 背景 / 61〜 天気 / 81〜 きり・じしん・さかさま / 101〜 ぜんぶランダム
+  const st = cleared <= 20 ? 0 : cleared <= 40 ? 1 : cleared <= 60 ? 2 : cleared <= 80 ? 3 : cleared <= 100 ? 4 : 5, ALL = st >= 5;
   if (st !== shownStage){ shownStage = st;
-    popup(["", "21回〜 どうぶつ襲来！", "41回〜 背景がかわる！", "61回〜 ぎゃくまわし！", "81回〜 お天気がくずれる！", "91回〜 きり・じしん・さかさま！", "101回〜 ぜんぶランダム＋らくがきダンス！"][st], W/2, 130, "#fb923c"); }
+    popup(["", "21回〜 どうぶつ襲来！", "41回〜 背景がかわる！", "61回〜 お天気がくずれる！", "81回〜 きり・じしん・さかさま！", "101回〜 ぜんぶランダム＋らくがきダンス！"][st], W/2, 130, "#fb923c"); }
   const R = n => Math.floor(Math.random() * n);
 
-  // 逆まわし・休符: 通過のタイミングは同じで、途中の動きだけが急に変わる
   feintA = 0;
-  if ((st === 3 || ALL) && Math.random() < (ALL ? 0.2 : 0.4)) feintA = [1.7, 3, 1][R(3)];
 
   // 邪魔イベント
-  const kinds = [[], ["animals"], ["bg"], [], ["weather"], ["fog", "quake", "flip"], ["animals", "bg", "mute", "weather", "fog", "quake", "flip"]][st];
+  const kinds = [[], ["animals"], ["bg"], ["weather"], ["fog", "quake", "flip"], ["animals", "bg", "mute", "weather", "fog", "quake", "flip"]][st];
   if (kinds.length && cleared >= nextEvent && bgT <= 0 && muteT <= 0 && fxT <= 0 && birds.length === 0){
     const k = kinds[R(kinds.length)];
     if (k === "animals"){
