@@ -42,7 +42,7 @@
 <body>
 <div id="app">
   <canvas id="cv" width="360" height="640"></canvas>
-  <div id="hud"><div><small>回数</small><span id="sc">0</span></div><div style="text-align:center"><small>連続</small><span id="cb">0</span></div><div style="text-align:right"><small>SPEED</small><span id="sp">x1.00</span></div></div>
+  <div id="hud"><div><small>回数</small><span id="sc">0</span></div><div style="text-align:right"><small>SPEED</small><span id="sp">x1.00</span></div></div>
 
   <!-- 設定 -->
   <div id="settings"><button class="sub" id="btnBgm">BGM: ON</button><button class="sub" id="btnSe">SE: ON</button></div>
@@ -402,7 +402,7 @@ function update(dt){
     for (const f of flames){ f.l -= dt; f.x += f.vx*dt; f.y += f.vy*dt; }
     flames = flames.filter(f => f.l > 0); }
 
-  $("sc").textContent = score; $("cb").textContent = combo; $("sp").textContent = "x" + rate.toFixed(2);
+  $("sc").textContent = score; $("sp").textContent = "x" + rate.toFixed(2);
 }
 
 /* ===================== 描画(簡易3D) ===================== */
