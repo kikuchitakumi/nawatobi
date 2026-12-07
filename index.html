@@ -252,7 +252,7 @@ function resetGame(){
   burstLeft = 0; burstNext = false; warn = 0; shake = 0; feintA = 0; hitFlash = 0;
   shownStage = 0; GX = 140; zoom = 1; popups = []; parts = []; flash = 0; cleared = 0; danceA = 0; flames = [];
   bestPrev = +localStorage.getItem("nawatobi_best") || 0; recordT = 0; recordHit = false;
-  birds = []; ad = null; adIdx = 0; adLast = 0; bgName = null; fxName = null; fxT = 0; bgT = bgDur = muteT = 0; nextEvent = 0; nextView = 0;
+  birds = []; ad = null; adIdx = 0; adLast = 0; mixPhoto = null; mixUntil = 0; bgName = null; fxName = null; fxT = 0; bgT = bgDur = muteT = 0; nextEvent = 0; nextView = 0;
   cam.yaw = camT.yaw = 0; cam.pitch = camT.pitch = 0; viewIdx = 0; viewName = ""; viewShow = 0;
 }
 function show(id){ for (const o of document.querySelectorAll(".ov")) o.classList.toggle("hide", o.id !== id); }
@@ -297,6 +297,7 @@ function onPass(n){
       combo++; bestCombo = Math.max(bestCombo, combo); cleared++;
       if (cleared === 101){ popup("101回！らくがきがおどる♪", W/2, 130, "#f9a8d4"); burst(W/2, 300, 30, "#f9a8d4"); }
       score = cleared;
+      if (cleared === 120){ popup("120回〜 背景もランダム！", W/2, 130, "#fb923c"); ad = adNext(); }
       if (!recordHit && bestPrev > 0 && cleared > bestPrev){ recordHit = true; recordT = REC_DUR; shake = 0.25; }
       if (cleared % 10 === 0 && cleared <= (MAXJ - 1) * 10) popup(jumperCount() + "匹にふえた！", W/2, 100, "#f9a8d4");
       const p = proj(0, ph, 0);
@@ -662,7 +663,14 @@ async function preloadAll(){
 }
 /* ===================== 101回〜の特殊背景: よくあるスマホ広告ふう「下手くそプレイ動画」 ===================== */
 const GATES = [["+3","×3"], ["×2","-5"], ["+10","÷2"], ["-8","+1"], ["×5","+2"], ["÷3","+7"]];
-let ad = null, adIdx = 0;
+let ad = null, adIdx = 0, mixPhoto = null, mixUntil = 0;
+// 次の背景。119回までは広告を順番に、120回からは広告と風景写真をランダムに
+function adNext(){
+  if (cleared < 120) return adNew(adIdx + 1);
+  const ok = BG.filter(b => b.img);
+  if (ok.length && Math.random() < 0.5){ mixPhoto = ok[Math.floor(Math.random() * ok.length)]; mixUntil = gt + 4 + Math.random() * 2; }
+  return adNew(adIdx + 1 + Math.floor(Math.random() * (AD_KINDS.length - 1)));   // 同じ広告は続けない
+}
 const AD_KINDS = ["gate", "pin", "tower", "cold"], AD_LEN = 6;
 function adNew(i){ adIdx = i % AD_KINDS.length; const k = AD_KINDS[adIdx]; return k === "gate" ? adRound(1) : { kind: k, t: 0 }; }
 function adRound(level){ return { kind: "gate", level, n: 1, x: 0, t: 0, gate: 0, d: 1.5, pair: null, pick: 0, bad: false, phase: "run", foe: 0, wait: 0 }; }
@@ -684,7 +692,7 @@ function adStep(dt){
     if (a.d > 0.12) a.d -= dt * 0.7;
     else { a.wait += dt; while (a.wait > 0.05 && a.n > 0){ a.wait -= 0.05; const k = Math.min(a.n, 1 + Math.floor(a.n / 12)); a.n -= k; a.foe -= k; }
       if (a.n <= 0){ a.phase = "fail"; a.wait = 0; } }
-  } else { a.wait += dt; if (a.wait > 1.8) ad = adNew(adIdx + 1); }   // 失敗したら次の広告へ
+  } else { a.wait += dt; if (a.wait > 1.8) ad = adNext(); }   // 失敗したら次の背景へ
 }
 function adCrowd(cx, cy, n, col, sc){
   const m = Math.min(45, n);
@@ -749,7 +757,7 @@ function drawAd(alpha){
   if (!ad) ad = adNew(0);
   const dt = Math.max(0, Math.min(0.05, gt - adLast)); adLast = gt;
   if (ad.kind !== "gate"){
-    ad.t += dt; if (ad.t > AD_LEN) ad = adNew(adIdx + 1);
+    ad.t += dt; if (ad.t > AD_LEN) ad = adNext();
     if (ad.kind !== "gate"){ ctx.save(); ctx.globalAlpha = alpha; AD_SCENES[ad.kind](ad.t); if (ad.t > 4.3) adFail(); ctx.restore(); return; }
   }
   adStep(dt);
@@ -777,16 +785,25 @@ function drawAd(alpha){
   ctx.restore();
 }
 
+function drawPhoto(b, alpha){
+  const z = 1.04 + 0.04 * Math.sin(gt * 0.8), dw = BW * z, dh = BH * z;   // ゆっくりズーム
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.drawImage(b.img, (W - dw) / 2 + Math.sin(gt * 0.6) * 12, (H - dh) / 2, dw, dh);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = "#0008";
+  ctx.strokeText("📍 " + b.n, W / 2, 125); ctx.fillText("📍 " + b.n, W / 2, 125);
+  ctx.restore();
+}
 function drawBackground(){
-  if (danceA > 0){ bgA = danceA; drawAd(danceA); return; }
+  if (danceA > 0){
+    bgA = danceA;
+    if (mixPhoto && gt < mixUntil){ drawPhoto(mixPhoto, danceA); adLast = gt; return; }
+    mixPhoto = null; drawAd(danceA);
+    if (mixPhoto) drawPhoto(mixPhoto, danceA);
+    return;
+  }
   if (!bgName || bgT <= 0){ bgA = 0; return; }
   bgA = Math.max(0, Math.min(1, bgT / 0.4, (bgDur - bgT) / 0.4 + 0.001));
-  const z = 1.04 + 0.04 * Math.sin(gt * 0.8), dw = BW * z, dh = BH * z;   // ゆっくりズーム
-  ctx.save(); ctx.globalAlpha = bgA;
-  ctx.drawImage(bgName.img, (W - dw) / 2 + Math.sin(gt * 0.6) * 12, (H - dh) / 2, dw, dh);
-  ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = "#0008";
-  ctx.strokeText("📍 " + bgName.n, W / 2, 125); ctx.fillText("📍 " + bgName.n, W / 2, 125);
-  ctx.restore();
+  drawPhoto(bgName, bgA);
 }
 
 /* ===================== 天気・きり・じしん・さかさま ===================== */
