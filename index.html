@@ -855,8 +855,7 @@ function render(){
   ctx.save();
   if (shake > 0) ctx.translate((Math.random()-.5)*10, (Math.random()-.5)*10);
   { const a = fxA();
-    if (a && fxName === "quake") ctx.translate(Math.sin(gt * 47) * 9 * a, Math.cos(gt * 39) * 7 * a);
-    if (a && fxName === "flip"){ const k = Math.cos(Math.PI * a); ctx.translate(W/2, H/2); ctx.scale(1, k); ctx.translate(-W/2, -H/2); } }
+    if (a && fxName === "quake") ctx.translate(Math.sin(gt * 47) * 9 * a, Math.cos(gt * 39) * 7 * a); }
   ctx.fillStyle = "#000"; ctx.fillRect(0,0,W,H);
   drawBackground();
   drawGround();
@@ -868,6 +867,9 @@ function render(){
   for (let i = 0; i <= 24; i++){ const s = i/24, k = 4*s*(1-s), q = proj(-GX+2*GX*s, 0, RZ*Math.sin(th)*k); i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y); }
   ctx.stroke();
 
+  // さかさま: 背景や地面はそのまま、縄跳びのところ(ネコ・回す人・縄)だけをその場で上下反転
+  ctx.save();
+  if (fxName === "flip" && fxA()){ const py = 480 - 100 * zoom; ctx.translate(0, py); ctx.scale(1, Math.cos(Math.PI * fxA())); ctx.translate(0, -py); }
   drawRopeSegs(pts, false, pd);
   const hl = proj(-GX,HH,0), hr = proj(GX,HH,0);
   const items = [
@@ -879,6 +881,7 @@ function render(){
   drawHandles();
   drawFlames();
   drawRopeSegs(pts, true, pd);
+  ctx.restore();
   drawFxFront();
 
   for (const p of parts){ ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 4, 4); }
