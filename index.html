@@ -60,7 +60,7 @@
     <div style="font-size:calc(var(--u)*20)" id="ovMsg">ミス！</div>
     <div class="big" id="finalScore">0</div>
     <p id="finalInfo"></p>
-    <div class="row">名前 <input id="inName" maxlength="12" placeholder="なまえ" style="width:calc(var(--u)*140)"></div>
+    <div class="row" id="nameRow">名前 <input id="inName" maxlength="12" placeholder="なまえ" style="width:calc(var(--u)*140)"></div>
     <button id="btnSubmit">ランキングに登録</button>
     <p id="submitMsg"></p>
     <button class="sub" id="btnRetry">もういちど</button>
@@ -105,7 +105,8 @@ const TUNE = {
 
 /* ===================== 基本 ===================== */
 const $ = id => document.getElementById(id);
-const app = $("app"), cv = $("cv"), ctx = cv.getContext("2d");
+const app = $("app"), cv = $("cv");
+let ctx = cv.getContext("2d");
 const W = 360, H = 640, GROUND = 470, HANDLE_Y = 370, HX0 = 62, HX1 = 298, R = 100;
 /* ===================== BGM(パーティーゲーム風・Web Audioで生成) ===================== */
 const bgm = (() => {
@@ -341,7 +342,9 @@ function gameOver(){
     $("ovMsg").textContent = newRec ? "🎉 新記録！ 🎉" : "ロープにひっかかった！";
     $("finalScore").textContent = score;
     $("finalInfo").textContent = `跳んだ ${cleared} 回 ／ 最大連続 ${bestCombo} ／ PERFECT ${perfects} 回 ／ 速度 x${rate.toFixed(2)}`;
-    $("inName").value = localStorage.getItem("nawatobi_name") || "";
+    const saved = localStorage.getItem("nawatobi_name") || "";   // 名前は一度入れたら固定
+    $("inName").value = saved; $("nameRow").style.display = saved ? "none" : "";
+    $("btnSubmit").textContent = saved ? `「${saved}」で登録` : "ランキングに登録";
     $("submitMsg").textContent = ""; $("btnSubmit").disabled = score <= 0;
     show("ovOver");
   }, 900);
@@ -562,18 +565,72 @@ function drawGround(){
     ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.moveTo(c1.x,c1.y); ctx.lineTo(d.x,d.y); ctx.stroke();
   }
 }
-/* 100回クリアで画面の手前に現れて踊る(クレヨンのなかまたち) */
+/* 100回クリアで画面の手前に現れて応援する(クレヨンのなかまたち)
+   重くならないように、起動時に2コマ(手を下げた/上げた)の画像にしておく */
+const P0 = (y, dx = 0) => proj(dx, y, 0);
+function plumber(up){   // 赤い帽子のひげおじさん
+  for (const s of [-1, 1]){ capsule(P0(8, s*8), P0(24, s*8), 13, "#2563eb", INK, 600+s); blob(P0(5, s*11), 10, 6, "#7c3f1d", INK, 602+s); }
+  capsule(P0(28), P0(46), 34, "#ef4444", INK, 605); blob(P0(29), 16, 11, "#2563eb", INK, 606);
+  for (const s of [-1, 1]){ capsule(P0(30, s*9), P0(46, s*11), 5, "#2563eb", "#2563eb", 607+s); blob(P0(34, s*9), 3, 3, "#facc15", INK, 609+s);
+    const h = P0(up ? 72 : 30, s*(up ? 34 : 30)); capsule(P0(46, s*15), h, 10, "#ef4444", INK, 611+s); blob(h, 8, 8, "#fff", INK, 613+s); }
+  blob(P0(67), 19, 17, "#fcd9b6", INK, 615);
+  ctx.fillStyle = "#111"; for (const s of [-1, 1]){ const e = P0(72, s*6); ctx.fillRect(e.x - 1.5, e.y - 3, 3, 6); }
+  for (const s of [-1, 1]) blob(P0(60, s*7), 9, 4.5, "#3b2210", "#3b2210", 617+s);
+  blob(P0(65), 7, 6, "#f9b98f", INK, 620);
+  blob(P0(82), 18, 11, "#ef4444", INK, 621); capsule(P0(76, -15), P0(76, 15), 6, "#ef4444", INK, 622); blob(P0(83), 6, 6, "#fff", INK, 623);
+}
+function elf(up){   // 緑の服の剣士
+  for (const s of [-1, 1]){ capsule(P0(14, s*7), P0(26, s*7), 10, "#e7d3a1", INK, 630+s); capsule(P0(5, s*8), P0(15, s*8), 12, "#7c4a21", INK, 632+s); }
+  poly([P0(52, -13), P0(52, 13), P0(20, 20), P0(20, -20)], "#22a34a", INK, 635); capsule(P0(31, -15), P0(31, 15), 5, "#7c4a21", INK, 636);
+  const hr = P0(up ? 74 : 32, 30), hl = P0(up ? 58 : 32, -30);
+  capsule(P0(47, 12), hr, 9, "#22a34a", INK, 637); capsule(P0(47, -12), hl, 9, "#22a34a", INK, 638);
+  capsule(hr, P0(up ? 112 : 68, up ? 42 : 40), 5, "#e2e8f0", INK, 639); capsule(P0(up ? 79 : 37, 24), P0(up ? 77 : 37, 39), 4, "#7c3aed", INK, 640);
+  blob(hr, 6, 6, "#fcd9b6", INK, 641);
+  poly([P0(up ? 70 : 44, -42), P0(up ? 70 : 44, -22), P0(up ? 52 : 26, -22), P0(up ? 42 : 16, -32), P0(up ? 52 : 26, -42)], "#2563eb", "#cbd5e1", 642);
+  for (const s of [-1, 1]) poly([P0(72, s*15), P0(76, s*29), P0(62, s*15)], "#fcd9b6", INK, 645+s);
+  blob(P0(67), 17, 17, "#fcd9b6", INK, 648);
+  ctx.fillStyle = "#1d4ed8"; for (const s of [-1, 1]){ const e = P0(66, s*6); ctx.fillRect(e.x - 1.5, e.y - 3, 3, 6); }
+  poly([P0(74, -18), P0(86, -12), P0(86, 12), P0(74, 18), P0(76, 4), P0(72, -4), P0(77, -9)], "#facc15", INK, 650);
+  poly([P0(80, -18), P0(95, -4), P0(96, 12), P0(70, 34), P0(80, 16)], "#22a34a", INK, 652);
+}
+function puff(up){   // ピンクのまんまる
+  for (const s of [-1, 1]) blob(P0(8, s*19), 17, 10, "#e11d48", INK, 660+s);
+  for (const s of [-1, 1]) blob(P0(up ? 60 : 34, s*32), 11, 11, "#f9a8d4", INK, 663+s);
+  blob(P0(39), 33, 32, "#f9a8d4", INK, 666);
+  for (const s of [-1, 1]){ const e = P0(47, s*9); ctx.fillStyle = "#111"; ctx.beginPath(); ctx.ellipse(e.x, e.y, 4, 9, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(e.x, e.y - 4, 2, 3.5, 0, 0, 7); ctx.fill(); blob(P0(35, s*19), 6, 3.5, "#fb7185", "#fb7185", 668+s); }
+  blob(P0(29), 6, up ? 8 : 4, "#9f1239", INK, 670);
+}
+const SPW = 180, SPH = 160;   // 足元は (90,145)
+let CHEER = null;
+function buildCheer(){
+  const keep = [ctx, cam.yaw, cam.pitch, zoom]; cam.yaw = 0; cam.pitch = 0; zoom = 1;
+  const make = fn => [false, true].map(up => sprite(SPW, SPH, g => { ctx = g; g.translate(90 - W/2, 145 - 480); fn(up); }));
+  const person = (shirt, hair, id) => up => human(0, shirt, hair, proj(26, up ? 90 : 40, 0), 14, id);
+  const neko = (o, c) => up => cat(0, up ? 80 : 40, true, 0, o, c);
+  CHEER = {
+    yellow: make(person("#facc15", "#7c3f1d", 400)), blue: make(person("#38bdf8", "#1f2937", 500)),
+    pink: make(person("#f472b6", "#92400e", 520)), green: make(person("#4ade80", "#111827", 540)),
+    gray: make(neko("#9ca3af", "#f3f4f6")), purple: make(neko("#a78bfa", "#ede9fe")),
+    plumber: make(plumber), elf: make(elf), puff: make(puff),
+  };
+  [ctx, cam.yaw, cam.pitch, zoom] = keep;
+}
+// [だれ, 横位置, 足元の高さ, 大きさ]  うしろの列 → 手前の列
+const CHEER_POS = [
+  ["pink", 28, 566, .72], ["gray", 104, 560, .66], ["green", 180, 556, .7], ["purple", 256, 560, .66], ["blue", 332, 566, .72],
+  ["plumber", 48, 636, .92], ["elf", 134, 642, .92], ["puff", 226, 640, .92], ["yellow", 312, 636, .9],
+];
 function drawDancers(){
-  if (danceA <= 0) return;
-  const sy = cam.yaw, sp = cam.pitch, sz = zoom; cam.yaw = 0; cam.pitch = 0; zoom = 1;       // 手前は常に正面向き
-  const beat = Math.abs(Math.sin(Math.PI * phase)), t = gt * 9;
-  const rise = (1 - (1 - danceA) * (1 - danceA)) , slide = (1 - rise) * 160;
-  const place = (cx, sc, fn) => { ctx.save(); ctx.translate(cx, 640 + slide); ctx.scale(sc, sc); ctx.translate(-W/2, -480); fn(); ctx.restore(); };
-  ctx.globalAlpha = 0.92;
-  place(70, 0.95, () => { const w = [-W/2]; human(-0, "#facc15", "#7c3f1d", proj(-26, 78 + 26*Math.sin(t), 0), -14, 400); });
-  place(290, 0.95, () => human(0, "#38bdf8", "#1f2937", proj(26, 78 + 26*Math.sin(t + 3), 0), 14, 500));
-  place(180, 1.15, () => cat(beat * 26, beat * 26 + 62 + 22*Math.sin(t*1.3), true));
-  ctx.globalAlpha = 1; cam.yaw = sy; cam.pitch = sp; zoom = sz;
+  if (danceA <= 0 || !CHEER) return;
+  const rise = 1 - (1 - danceA) * (1 - danceA), slide = (1 - rise) * 200;
+  CHEER_POS.forEach(([k, x, y, sc], i) => {
+    const hop = Math.abs(Math.sin(gt * 7 + i * 1.3)) * 12, up = Math.floor(gt * 4 + i * 0.7) % 2;
+    ctx.drawImage(CHEER[k][up], x - 90 * sc, y - 145 * sc - hop + slide, SPW * sc, SPH * sc);
+  });
+  const n = Math.floor(gt * 1.4), [, bx, by] = CHEER_POS[n % CHEER_POS.length], tx = Math.max(52, Math.min(W - 52, bx)), ty = by - 100 + slide;   // ふきだし
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(tx, ty, 48, 15, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#e11d48"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center"; ctx.fillText(["がんばれ！", "すごい！", "いけいけ！", "ファイト！"][n % 4], tx, ty + 5);
 }
 /* ===================== 背景の妨害(世界の風景写真。CC0/パブリックドメイン) ===================== */
 const BG = [["alps_01.jpg", "アルプス"], ["alps_02.jpg", "アルプス"], ["alps_04.jpg", "アルプス"], ["alps_05.jpg", "アルプス"], ["aurora_01.jpg", "オーロラ"], ["aurora_02.jpg", "オーロラ"], ["aurora_03.jpg", "オーロラ"], ["aurora_05.jpg", "オーロラ"], ["aurora_06.jpg", "オーロラ"], ["desert_01.jpg", "さばく"], ["desert_02.jpg", "さばく"], ["desert_03.jpg", "さばく"], ["egypt_02.jpg", "ピラミッド"], ["egypt_03.jpg", "ピラミッド"], ["egypt_06.jpg", "ピラミッド"], ["fuji_04.jpg", "ふじさん"], ["fuji_05.jpg", "ふじさん"], ["greatwall_01.jpg", "万里の長城"], ["greatwall_02.jpg", "万里の長城"], ["london_01.jpg", "ロンドン"], ["london_02.jpg", "ロンドン"], ["london_03.jpg", "ロンドン"], ["newyork_01.jpg", "ニューヨーク"], ["newyork_02.jpg", "ニューヨーク"], ["newyork_03.jpg", "ニューヨーク"], ["paris_01.jpg", "パリ"], ["paris_02.jpg", "パリ"], ["savanna_01.jpg", "アフリカ"], ["space_01.jpg", "うちゅう"], ["space_02.jpg", "うちゅう"], ["space_03.jpg", "うちゅう"], ["space_04.jpg", "うちゅう"], ["space_06.jpg", "うちゅう"], ["sydney_04.jpg", "シドニー"], ["taj_01.jpg", "タージ・マハル"], ["venice_02.jpg", "ベネチア"], ["venice_03.jpg", "ベネチア"]].map(([f, n]) => ({ f: "assets/bg/" + f, n, img: null }));
@@ -589,6 +646,7 @@ const EMOJI = {};   // どうぶつ絵文字の画像
 const BW = 420, BH = 720;   // 背景は画面より少し大きいサイズに切り抜いて保持
 // 起動時に全部読み込み＋デコード＋一度描画しておく(イベント切り替え時のカクつき対策)
 async function preloadAll(){
+  buildCheer();
   for (const e of ANIMALS) EMOJI[e] = sprite(180, 180, g => { g.font = "140px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(e, 90, 95); });
   await Promise.all(BG.map(async b => {
     try{
@@ -684,8 +742,7 @@ function render(){
   if (viewShow > 0){ ctx.globalAlpha = Math.min(1, viewShow); ctx.fillStyle = "#7dd3fc"; ctx.font = "bold 16px sans-serif"; ctx.fillText("カメラ：" + viewName, W/2, 88); ctx.globalAlpha = 1; }
 
   ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif";
-  ctx.fillText("ロープが足元に来る前にジャンプ！", W/2, 600);
-  ctx.fillText("10回ごとに仲間がふえるよ！", W/2, 620);
+  if (danceA <= 0){ ctx.fillText("ロープが足元に来る前にジャンプ！", W/2, 600); ctx.fillText("10回ごとに仲間がふえるよ！", W/2, 620); }
 
   if (recordT > 0){   // 新記録: スポットライト演出
     const t = REC_DUR - recordT, a = Math.min(1, t * 3, recordT * 2);
