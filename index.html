@@ -87,6 +87,8 @@ const FIREBASE_CONFIG = {
   projectId: "mugenkaidan",
 };
 const COLLECTION = "nawatobi_scores";
+// 確認用: URLに ?test=101 を付けると101回から開始。自動ジャンプ・ミスなし・記録は残さない
+const TEST = Math.max(0, parseInt(new URLSearchParams(location.search).get("test"), 10) || 0);
 
 
 const TUNE = {
@@ -255,7 +257,7 @@ function resetGame(){
 }
 function show(id){ for (const o of document.querySelectorAll(".ov")) o.classList.toggle("hide", o.id !== id); }
 function hideAll(){ for (const o of document.querySelectorAll(".ov")) o.classList.add("hide"); }
-function startGame(){ resetGame(); hideAll(); state = "play"; lastT = performance.now(); bgm.play().catch(()=>{}); }
+function startGame(){ resetGame(); if (TEST){ cleared = score = TEST; bestPrev = Infinity; } hideAll(); state = "play"; lastT = performance.now(); bgm.play().catch(()=>{}); }
 
 /* ===================== 入力 ===================== */
 function press(){
@@ -289,7 +291,7 @@ function miss(){
 
 function onPass(n){
   if (n >= TUNE.warmupPasses){
-    if (ph < TUNE.clearRatio * TUNE.jumpH) miss();
+    if (!TEST && ph < TUNE.clearRatio * TUNE.jumpH) miss();
     else{
       const perfect = Math.abs(pv) <= TUNE.perfectVy * vy0;      // 頂点付近で越えた
       combo++; bestCombo = Math.max(bestCombo, combo); cleared++;
@@ -369,6 +371,7 @@ function update(dt){
       if (ph <= 0){ ph = 0; pv = 0; air = false;
         if (queued > 0 && gt - queued < 0.12){ queued = -9; doJump(); } }
     }
+    if (TEST && !air && phase % 1 > 0.74) doJump();
     // ロープ位相
     const speedMul = burstLeft > 0 ? 1.5 : 1;
     const prev = phase;
