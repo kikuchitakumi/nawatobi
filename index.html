@@ -372,9 +372,10 @@ function gameOver(){
     $("finalInfo").textContent = `跳んだ ${cleared} 回 ／ 最大連続 ${bestCombo} ／ PERFECT ${perfects} 回 ／ 速度 x${rate.toFixed(2)}`;
     const saved = localStorage.getItem("nawatobi_name") || "";   // 名前は一度入れたら固定
     $("inName").value = saved; $("nameRow").style.display = saved ? "none" : "";
-    $("btnSubmit").textContent = saved ? `「${saved}」で登録` : "ランキングに登録";
+    $("btnSubmit").style.display = saved ? "none" : "";
     $("submitMsg").textContent = ""; $("btnSubmit").disabled = score <= 0;
     show("ovOver");
+    if (saved && score > 0 && !TEST) register(saved);   // 名前が決まっていれば自動で登録
   }, 900);
 }
 
@@ -970,13 +971,17 @@ $("btnRetry").onclick = startGame;
 $("btnRank").onclick = () => showRanking();
 $("btnToRank").onclick = () => showRanking(lastSubmitted.score >= 0 ? lastSubmitted : null);
 $("btnRankClose").onclick = () => show(state === "over" ? "ovOver" : "ovTitle");
-$("btnSubmit").onclick = async () => {
+async function register(name){
+  const sc = score;
+  $("btnSubmit").disabled = true; $("submitMsg").textContent = "登録中…";
+  try{ await submitScore(name, sc); lastSubmitted.name = name; lastSubmitted.score = sc;
+       $("submitMsg").textContent = `「${name}」で ${sc}回 を登録しました！`; return true; }
+  catch(e){ console.error(e); $("submitMsg").textContent = "登録に失敗しました"; $("btnSubmit").disabled = false; $("btnSubmit").style.display = ""; return false; }
+}
+$("btnSubmit").onclick = async () => {   // 名前がまだのとき(初回)だけ使う
   const name = $("inName").value.trim().slice(0,12) || "ななし";
   localStorage.setItem("nawatobi_name", name);
-  $("btnSubmit").disabled = true; $("submitMsg").textContent = "送信中…";
-  try{ await submitScore(name, score); lastSubmitted.name = name; lastSubmitted.score = score;
-       $("submitMsg").textContent = "登録しました！"; showRanking(lastSubmitted); }
-  catch(e){ console.error(e); $("submitMsg").textContent = "登録に失敗しました"; $("btnSubmit").disabled = false; }
+  if (await register(name)) showRanking(lastSubmitted);
 };
 
 </script>
