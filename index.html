@@ -322,7 +322,7 @@ function onPass(n){
       for (let i = 0; i < c; i++){ const r = Math.random() < .5;
         birds.push({ e: E[R(E.length)], x: r ? -80 : W+80, y: 300 + Math.random()*230, vx: (r?1:-1)*(240+Math.random()*180), sz: 70+Math.random()*70, delay: i*0.4 }); }
     }
-    else if (k === "bg"){ const ok = BG.filter(b => b.img && b.img.complete && b.img.naturalWidth); if (ok.length){ bgName = ok[R(ok.length)]; bgDur = bgT = 3.5 + Math.random() * 2; } }
+    else if (k === "bg"){ const ok = BG.filter(b => b.img); if (ok.length){ bgName = ok[R(ok.length)]; bgDur = bgT = 3.5 + Math.random() * 2; } }
     else if (k === "mute"){ muteT = revReal() * 2.5; }
     else {
       fxName = k === "weather" ? ["rain", "snow", "blizzard"][R(3)] : k;
@@ -433,7 +433,8 @@ function drawRopeSegs(pts, front, pd){
     if ((((a.d + b.d) / 2) > pd) !== front) continue;
     const f = (a.f + b.f) / 2, w = Math.max(3, 9 * f);
     ctx.strokeStyle = "#5a3a1a"; ctx.lineWidth = w + 3.5; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    ctx.shadowColor = "#ff7a00"; ctx.shadowBlur = 14; ctx.strokeStyle = (i % 2) ? "#b5541c" : "#8f3f14"; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255,122,0,.22)"; ctx.lineWidth = w + 11; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.strokeStyle = (i % 2) ? "#b5541c" : "#8f3f14"; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, tx = dx / L, ty = dy / L;
     ctx.strokeStyle = "#ffb347"; ctx.lineWidth = 1.8 * f; ctx.beginPath();
     ctx.moveTo(a.x - nx*w*.45 - tx*2, a.y - ny*w*.45 - ty*2); ctx.lineTo(a.x + nx*w*.45 + tx*3, a.y + ny*w*.45 + ty*3); ctx.stroke();
@@ -445,10 +446,8 @@ function drawRopeSegs(pts, front, pd){
 function drawFlames(){
   ctx.save(); ctx.globalCompositeOperation = "lighter";
   for (const f of flames){ const t = f.l / f.m, r = f.sz * (0.35 + 0.65 * t);
-    const col = t > 0.6 ? "255,235,140" : t > 0.3 ? "255,140,30" : "220,50,20";
-    const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
-    g.addColorStop(0, `rgba(${col},${0.85 * t + 0.1})`); g.addColorStop(1, `rgba(${col},0)`);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(f.x, f.y, r * 0.8, r * 1.3, 0, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = Math.min(1, 0.85 * t + 0.1);
+    ctx.drawImage(FLAME[t > 0.6 ? 0 : t > 0.3 ? 1 : 2], f.x - r * 0.8, f.y - r * 1.3, r * 1.6, r * 2.6); }
   ctx.restore();
 }
 function drawHandles(){
@@ -580,25 +579,32 @@ function drawDancers(){
 const BG = [["alps_01.jpg", "アルプス"], ["alps_02.jpg", "アルプス"], ["alps_04.jpg", "アルプス"], ["alps_05.jpg", "アルプス"], ["aurora_01.jpg", "オーロラ"], ["aurora_02.jpg", "オーロラ"], ["aurora_03.jpg", "オーロラ"], ["aurora_05.jpg", "オーロラ"], ["aurora_06.jpg", "オーロラ"], ["desert_01.jpg", "さばく"], ["desert_02.jpg", "さばく"], ["desert_03.jpg", "さばく"], ["egypt_02.jpg", "ピラミッド"], ["egypt_03.jpg", "ピラミッド"], ["egypt_06.jpg", "ピラミッド"], ["fuji_04.jpg", "ふじさん"], ["fuji_05.jpg", "ふじさん"], ["greatwall_01.jpg", "万里の長城"], ["greatwall_02.jpg", "万里の長城"], ["london_01.jpg", "ロンドン"], ["london_02.jpg", "ロンドン"], ["london_03.jpg", "ロンドン"], ["newyork_01.jpg", "ニューヨーク"], ["newyork_02.jpg", "ニューヨーク"], ["newyork_03.jpg", "ニューヨーク"], ["paris_01.jpg", "パリ"], ["paris_02.jpg", "パリ"], ["savanna_01.jpg", "アフリカ"], ["space_01.jpg", "うちゅう"], ["space_02.jpg", "うちゅう"], ["space_03.jpg", "うちゅう"], ["space_04.jpg", "うちゅう"], ["space_06.jpg", "うちゅう"], ["sydney_04.jpg", "シドニー"], ["taj_01.jpg", "タージ・マハル"], ["venice_02.jpg", "ベネチア"], ["venice_03.jpg", "ベネチア"]].map(([f, n]) => ({ f: "assets/bg/" + f, n, img: null }));
 let bgA = 0;
 const ANIMALS = ["🐦","🐕","🐈","🐗","🦆","🐇","🐢","🐘","🦊","🐸","🐧","🦌"];
+// 重い描画は一度だけ作って、あとは貼るだけにする
+function sprite(w, h, fn){ const c = document.createElement("canvas"); c.width = w; c.height = h; fn(c.getContext("2d")); return c; }
+const glowSprite = (col, size) => sprite(size, size, g => { const h = size / 2, gr = g.createRadialGradient(h, h, 0, h, h, h);
+  gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(0, 0, size, size); });
+const FLAME = ["255,235,140", "255,140,30", "220,50,20"].map(c => glowSprite(c, 64));
+const FOG = glowSprite("255,255,255", 260);
+const EMOJI = {};   // どうぶつ絵文字の画像
+const BW = 420, BH = 720;   // 背景は画面より少し大きいサイズに切り抜いて保持
 // 起動時に全部読み込み＋デコード＋一度描画しておく(イベント切り替え時のカクつき対策)
 async function preloadAll(){
-  const sc = document.createElement("canvas").getContext("2d");
+  for (const e of ANIMALS) EMOJI[e] = sprite(180, 180, g => { g.font = "140px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(e, 90, 95); });
   await Promise.all(BG.map(async b => {
-    b.img = new Image(); b.img.src = b.f;
-    try{ await b.img.decode(); sc.drawImage(b.img, 0, 0, 8, 8); }catch(e){ b.img = null; }
+    try{
+      const im = new Image(); im.src = b.f; await im.decode();
+      const k = Math.max(BW / im.naturalWidth, BH / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+      const c = sprite(BW, BH, g => { g.drawImage(im, (BW - w) / 2, (BH - h) / 2, w, h); g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(0, 0, BW, BH); });
+      b.img = window.createImageBitmap ? await createImageBitmap(c) : c;
+    }catch(e){ console.warn("背景の読み込み失敗", b.f, e); }
   }));
-  BG.splice(0, BG.length, ...BG.filter(b => b.img));
-  sc.canvas.width = 400; sc.canvas.height = 120; sc.font = "70px sans-serif"; sc.fillText(ANIMALS.join(""), 0, 90);   // 絵文字フォントも温めておく
-  sc.font = "bold 20px sans-serif"; sc.fillText("📍 ふじさん", 0, 20);
 }
 function drawBackground(){
   if (!bgName || bgT <= 0){ bgA = 0; return; }
   bgA = Math.max(0, Math.min(1, bgT / 0.4, (bgDur - bgT) / 0.4 + 0.001));
-  const im = bgName.img, k = Math.max(W / im.naturalWidth, H / im.naturalHeight) * (1.08 + 0.04 * Math.sin(gt * 0.8));   // ゆっくりズーム
-  const dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+  const z = 1.04 + 0.04 * Math.sin(gt * 0.8), dw = BW * z, dh = BH * z;   // ゆっくりズーム
   ctx.save(); ctx.globalAlpha = bgA;
-  ctx.drawImage(im, (W - dw) / 2 + Math.sin(gt * 0.6) * 12, (H - dh) / 2, dw, dh);
-  ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(bgName.img, (W - dw) / 2 + Math.sin(gt * 0.6) * 12, (H - dh) / 2, dw, dh);
   ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = "#0008";
   ctx.strokeText("📍 " + bgName.n, W / 2, 125); ctx.fillText("📍 " + bgName.n, W / 2, 125);
   ctx.restore();
@@ -624,7 +630,7 @@ function drawFxFront(){
   } else if (fxName === "fog"){
     c.fillStyle = "rgba(236,240,246,.72)"; c.fillRect(0, 0, W, H);
     for (let i = 0; i < 6; i++){ const x = ((i * 130 + t * 25 * (1 + i % 2)) % (W + 240)) - 120, y = 120 + i * 85;
-      const g = c.createRadialGradient(x, y, 0, x, y, 130); g.addColorStop(0, "rgba(255,255,255,.7)"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(x - 130, y - 130, 260, 260); }
+      c.globalAlpha = 0.7 * a; c.drawImage(FOG, x - 130, y - 130); }
   }
   c.restore();
 }
@@ -664,7 +670,7 @@ function render(){
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (const bd of birds){ if (bd.delay > 0) continue;
     ctx.save(); ctx.translate(bd.x, bd.y + Math.sin(gt*14)*8); if (bd.vx > 0) ctx.scale(-1, 1);
-    ctx.font = bd.sz + "px sans-serif"; ctx.fillText(bd.e || "🐦", 0, 0); ctx.restore(); }
+    const em = EMOJI[bd.e], d = bd.sz * 180 / 140; if (em) ctx.drawImage(em, -d/2, -d/2, d, d); ctx.restore(); }
   ctx.textBaseline = "alphabetic";
 
   ctx.restore();
