@@ -277,7 +277,7 @@ function press(){
 function release(){ held = false; }
 // 連続でしゃがめるのは2回まで。ジャンプするとまた2回使える
 const DUCK_MAX = 2;
-const DUCK_MIN = 0.2;   // ちょん押しでもこの長さ(縄の周回が単位)はしゃがむ
+const DUCK_MIN = 0.7;   // ちょん押しでもこの長さ(縄の周回が単位)はしゃがむ
 const ducking = () => !air && (duckHeld || phase < duckMinTo);
 function duck(on){
   if (!on) duckHeld = false;
