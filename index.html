@@ -40,6 +40,7 @@
     background:#2563ebdd;box-shadow:0 calc(var(--u)*4) 0 #1e3a8a;font-size:calc(var(--u)*15);padding:calc(var(--u)*12) calc(var(--u)*16)}
   #btnDuck small{display:block;font-size:calc(var(--u)*10);opacity:.8}
   #btnDuck.hide{display:none}
+  #btnDuck.cool{filter:grayscale(1);opacity:.45}
   #hud small{font-size:calc(var(--u)*12);display:block;opacity:.8}
 </style>
 </head>
@@ -56,7 +57,7 @@
   <!-- タイトル -->
   <div class="ov" id="ovTitle">
     <h1>なわとび</h1>
-    <p>スペース / 画面タップでみんな同時にジャンプ！長押しでハイジャンプ<br>Ctrl / しゃがむボタンで、飛んでくる赤い鳥をよけよう<br>縄が足元を通るとき空中にいればセーフ。ライフは2つ<br>最初は1匹、10回ごとに仲間がふえて、縄がのびてカメラが引くよ<br>20回ごとに新しい邪魔が登場！(100回からはぜんぶランダム)</p>
+    <p>スペース / 画面タップでみんな同時にジャンプ！長押しでハイジャンプ<br>Ctrl / しゃがむボタンで、赤い鳥をよけよう(連続では使えない)<br>縄が足元を通るとき空中にいればセーフ。ライフは2つ<br>最初は1匹、10回ごとに仲間がふえて、縄がのびてカメラが引くよ<br>20回ごとに新しい邪魔が登場！(100回からはぜんぶランダム)</p>
     <button id="btnStart">スタート</button>
     <button class="sub" id="btnRank">ランキング</button>
   </div>
@@ -232,7 +233,7 @@ async function showRanking(mine){
 let state = "title";            // title | play | over
 let phase, rate, gt, lastT, passIdx, score, combo, bestCombo, jumps, perfects, lives;
 let ph, pv, air, held, holdOK, airT, g0, vy0, queued, lastPh;
-let obs = null, nextObs = 10, duckHeld = false, duckUntil = 0, missBy = "rope";   // しゃがむ & 頭の高さに飛んでくる鳥
+let obs = null, nextObs = 10, duckFrom = -9, duckTo = -9, missBy = "rope";   // しゃがむ & 頭の高さに飛んでくる鳥
 let burstLeft, burstNext, warn, shake, rateTarget, feintA, hitFlash;
 let shownStage = 0, popups, parts, flash, cleared, danceA, flames = [];
 let birds, bgName, bgT, bgDur, muteT, nextEvent, nextView, viewName, viewShow, fxName = null, fxT = 0, fxDur = 1, bestPrev = 0, recordT = 0, recordHit = false;
@@ -259,7 +260,7 @@ function resetGame(){
   burstLeft = 0; burstNext = false; warn = 0; shake = 0; feintA = 0; hitFlash = 0;
   shownStage = 0; GX = 140; zoom = 1; popups = []; parts = []; flash = 0; cleared = 0; danceA = 0; flames = [];
   bestPrev = +localStorage.getItem("nawatobi_best") || 0; recordT = 0; recordHit = false;
-  obs = null; nextObs = 10; duckHeld = false; duckUntil = 0;
+  obs = null; nextObs = 10; duckFrom = duckTo = -9;
   birds = []; ad = null; adIdx = 0; adLast = 0; mixPhoto = null; mixUntil = 0; bgName = null; fxName = null; fxT = 0; bgT = bgDur = muteT = 0; nextEvent = 0; nextView = 0;
   cam.yaw = camT.yaw = 0; cam.pitch = camT.pitch = 0; viewIdx = 0; viewName = ""; viewShow = 0;
 }
@@ -274,8 +275,14 @@ function press(){
   if (air) queued = gt; else doJump();
 }
 function release(){ held = false; }
-const ducking = () => !air && (duckHeld || gt < duckUntil);
-function duck(on){ duckHeld = on; if (on) duckUntil = gt + 0.25; }   // ちょん押しでも少しの間はしゃがむ
+// しゃがみは短時間だけ。使ったあとは少し休まないと使えない(長さは縄の周回が単位なので速くなれば短くなる)
+const DUCK_LEN = 0.4, DUCK_MIN = 0.2, DUCK_COOL = 0.8;
+const ducking = () => !air && phase >= duckFrom && phase < duckTo;
+const duckReady = () => phase >= duckTo + DUCK_COOL;
+function duck(on){
+  if (on){ if (state === "play" && duckReady()){ duckFrom = phase; duckTo = phase + DUCK_LEN; } }
+  else if (phase < duckTo) duckTo = Math.max(phase, duckFrom + DUCK_MIN);   // 早く離せば早く立つ
+}
 function doJump(){
   const D = TUNE.jumpFrac * revMedia() / rate;      // 現在速度での1周に比例した滞空時間
   g0 = 8 * TUNE.jumpH / (D * D); vy0 = g0 * D / 2;
@@ -327,16 +334,16 @@ function onPass(n){
   // 11回目から: ときどき頭の高さに鳥が飛んでくる(次の周のまん中で到着するので、しゃがんでよける)
   if (!obs && cleared >= nextObs){ obs = { at: n + 1.5, dir: Math.random() < .5 ? 1 : -1, done: false }; nextObs = cleared + 4 + Math.floor(Math.random() * 4); }
   // 20回ごとのステージ: 0=ノーマル 1=どうぶつ 2=背景妨害 3=逆まわし 4=ぜんぶランダム 5=ぜんぶ+らくがきダンス
-  // 21〜 どうぶつ / 41〜 背景 / 61〜 天気 / 81〜 きり・じしん / 101〜 ぜんぶランダム
+  // 21〜 どうぶつ / 41〜 背景 / 61〜 天気 / 81〜 じしん / 101〜 ぜんぶランダム
   const st = cleared <= 20 ? 0 : cleared <= 40 ? 1 : cleared <= 60 ? 2 : cleared <= 80 ? 3 : cleared <= 100 ? 4 : 5, ALL = st >= 5;
   if (st !== shownStage){ shownStage = st;
-    popup(["", "21回〜 どうぶつ襲来！", "41回〜 背景がかわる！", "61回〜 お天気がくずれる！", "81回〜 きり・じしん！", "101回〜 ぜんぶランダム＋らくがきダンス！"][st], W/2, 130, "#fb923c"); }
+    popup(["", "21回〜 どうぶつ襲来！", "41回〜 背景がかわる！", "61回〜 お天気がくずれる！", "81回〜 じしん！", "101回〜 ぜんぶランダム＋らくがきダンス！"][st], W/2, 130, "#fb923c"); }
   const R = n => Math.floor(Math.random() * n);
 
   feintA = 0;
 
   // 邪魔イベント
-  const kinds = [[], ["animals"], ["bg"], ["weather"], ["fog", "quake"], ["animals", "mute", "weather", "fog", "quake"]][st];
+  const kinds = [[], ["animals"], ["bg"], ["weather"], ["quake"], ["animals", "mute", "weather", "quake"]][st];
   if (kinds.length && cleared >= nextEvent && bgT <= 0 && muteT <= 0 && fxT <= 0 && birds.length === 0){
     const k = kinds[R(kinds.length)];
     if (k === "animals"){
@@ -349,7 +356,7 @@ function onPass(n){
     else {
       fxName = k === "weather" ? ["rain", "snow", "blizzard"][R(3)] : k;
       fxDur = fxT = fxName === "quake" ? 3.5 : 5;
-      popup({ rain: "あめ！", snow: "ゆき！", blizzard: "ふぶき！", fog: "きり…", quake: "じしん！" }[fxName], W/2, 130, "#7dd3fc");
+      popup({ rain: "あめ！", snow: "ゆき！", blizzard: "ふぶき！", quake: "じしん！" }[fxName], W/2, 130, "#7dd3fc");
     }
     nextEvent = cleared + (ALL ? 3 : 4) + R(3);
   }
@@ -391,7 +398,7 @@ function update(dt){
         if (queued > 0 && gt - queued < 0.12){ queued = -9; doJump(); } }
     }
     if (TEST && !air && phase % 1 > 0.74) doJump();
-    if (TEST && obs && Math.abs(obs.at - phase) < 0.1) duckUntil = gt + 0.1;
+    if (TEST && obs && !obs.done && obs.at - phase < 0.15) duck(true);
     // ロープ位相
     const speedMul = burstLeft > 0 ? 1.5 : 1;
     const prev = phase;
@@ -432,6 +439,7 @@ function update(dt){
     for (const f of flames){ f.l -= dt; f.x += f.vx*dt; f.y += f.vy*dt; }
     flames = flames.filter(f => f.l > 0); }
 
+  $("btnDuck").classList.toggle("cool", state === "play" && !ducking() && !duckReady());
   $("sc").textContent = score; $("sp").textContent = "x" + rate.toFixed(2);
 }
 
@@ -650,29 +658,8 @@ const CHEER_POS = [
   ["gray", 32, 132, .52], ["pink", 330, 214, .58], ["puff", 38, 292, .7], ["elf", 322, 322, .74],
   ["green", 28, 402, .56], ["purple", 334, 418, .54], ["blue", 205, 548, .66], ["plumber", 66, 584, .94], ["yellow", 296, 626, .86],
 ];
-// 虹色のライト: 左右上下から首をふる光の筋 + ふちの虹 + キラキラ
-function drawRainbow(a){
-  ctx.save();
-  [[0, 0, 0.9], [W, 0, 2.25], [0, H, -0.9], [W, H, -2.25]].forEach(([x, y, base], i) => {
-    for (let k = 0; k < 3; k++){
-      const an = base + Math.sin(gt * 1.7 + i * 1.6) * 0.35 + (k - 1) * 0.26, L = 340, w = 0.065;
-      ctx.globalAlpha = 0.16 * a; ctx.fillStyle = `hsl(${(gt * 120 + i * 90 + k * 40) % 360},100%,60%)`;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(an - w) * L, y + Math.sin(an - w) * L); ctx.lineTo(x + Math.cos(an + w) * L, y + Math.sin(an + w) * L); ctx.fill();
-    }
-  });
-  ctx.lineWidth = 5;
-  for (let i = 0; i < 3; i++){ ctx.globalAlpha = (0.7 - i * 0.25) * a; ctx.strokeStyle = `hsl(${(gt * 200 + i * 50) % 360},100%,60%)`; ctx.strokeRect(2 + i * 5, 2 + i * 5, W - 4 - i * 10, H - 4 - i * 10); }
-  for (let i = 0; i < 22; i++){
-    const tw = Math.sin(gt * 5 + i * 2.1); if (tw <= 0) continue;
-    const x = (i * 137 + 31) % W, y = (i * 211 + 57) % H, r = 7 * tw;
-    ctx.globalAlpha = a; ctx.fillStyle = `hsl(${(gt * 150 + i * 47) % 360},100%,75%)`;
-    ctx.beginPath(); for (let j = 0; j < 8; j++){ const an = j * Math.PI / 4, rr = j % 2 ? r * 0.3 : r; ctx.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } ctx.fill();
-  }
-  ctx.restore();
-}
 function drawDancers(){
   if (danceA <= 0 || !CHEER) return;
-  drawRainbow(danceA);
   const rise = 1 - (1 - danceA) * (1 - danceA), slide = (1 - rise) * 200;
   CHEER_POS.forEach(([k, x, y, sc], i) => {
     const hop = Math.abs(Math.sin(gt * 7 + i * 1.3)) * 12, up = Math.floor(gt * 4 + i * 0.7) % 2;
@@ -691,7 +678,6 @@ function sprite(w, h, fn){ const c = document.createElement("canvas"); c.width =
 const glowSprite = (col, size) => sprite(size, size, g => { const h = size / 2, gr = g.createRadialGradient(h, h, 0, h, h, h);
   gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(0, 0, size, size); });
 const FLAME = ["255,235,140", "255,140,30", "220,50,20"].map(c => glowSprite(c, 64));
-const FOG = glowSprite("255,255,255", 260);
 const EMOJI = {};   // どうぶつ絵文字の画像
 const BW = 420, BH = 720;   // 背景は画面より少し大きいサイズに切り抜いて保持
 // 起動時に全部読み込み＋デコード＋一度描画しておく(イベント切り替え時のカクつき対策)
@@ -852,7 +838,7 @@ function drawBackground(){
   drawPhoto(bgName, bgA);
 }
 
-/* ===================== 天気・きり・じしん ===================== */
+/* ===================== 天気・じしん ===================== */
 const fxA = () => fxT > 0 ? Math.max(0, Math.min(1, fxT / 0.4, (fxDur - fxT) / 0.4 + 0.001)) : 0;
 function drawFxFront(){
   const a = fxA(); if (!a || !fxName) return; const t = gt, c = ctx;
@@ -869,10 +855,6 @@ function drawFxFront(){
     c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 2; c.beginPath();
     for (let i = 0; i < 90; i++){ const x = (((i * 97.3) - t * 700 - (i % 5) * 60) % (W + 120) + W + 120) % (W + 120) - 60, y = (i * 53.7 + Math.sin(t * 3 + i) * 20 + H) % H; c.moveTo(x, y); c.lineTo(x + 36, y + 6); }
     c.stroke();
-  } else if (fxName === "fog"){
-    c.fillStyle = "rgba(236,240,246,.72)"; c.fillRect(0, 0, W, H);
-    for (let i = 0; i < 6; i++){ const x = ((i * 130 + t * 25 * (1 + i % 2)) % (W + 240)) - 120, y = 120 + i * 85;
-      c.globalAlpha = 0.7 * a; c.drawImage(FOG, x - 130, y - 130); }
   }
   c.restore();
 }
