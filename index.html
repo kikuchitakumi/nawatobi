@@ -879,7 +879,11 @@ function drawFxFront(){
 /* 頭の高さに飛んでくる鳥(赤く光っているのは当たる鳥) */
 function drawObstacle(){
   if (!obs) return;
-  const left = obs.at - phase, x = W/2 + obs.dir * left * 330, y = 480 - 90 * zoom, size = 70 * Math.max(0.7, zoom);
+  // ネコが増えるほど速くして、列の端のネコに当たって見える時間を短くする
+  const speed = Math.min(2200, 330 + (jumperCount() - 1) * 160);
+  const left = obs.at - phase, x = W/2 + obs.dir * left * speed, y = 480 - 90 * zoom, size = 70 * Math.max(0.7, zoom);
+  if (speed > 600){ ctx.strokeStyle = "rgba(255,120,90,.7)"; ctx.lineWidth = 3; ctx.beginPath();   // 速さの線
+    for (const dy of [-12, 0, 12]){ ctx.moveTo(x + obs.dir * size * .5, y + dy); ctx.lineTo(x + obs.dir * (size * .5 + speed * .05), y + dy); } ctx.stroke(); }
   ctx.globalAlpha = 0.9; ctx.drawImage(FLAME[2], x - size * .8, y - size * .8, size * 1.6, size * 1.6); ctx.globalAlpha = 1;
   const em = EMOJI["🦅"]; if (em){ ctx.save(); ctx.translate(x, y); if (obs.dir < 0) ctx.scale(-1, 1); ctx.drawImage(em, -size/2, -size/2, size, size); ctx.restore(); }
   if (left > 0 && state === "play" && Math.floor(gt * 6) % 3){
