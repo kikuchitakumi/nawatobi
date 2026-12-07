@@ -226,7 +226,7 @@ let phase, rate, gt, lastT, passIdx, score, combo, bestCombo, jumps, perfects, l
 let ph, pv, air, held, holdOK, airT, g0, vy0, queued, lastPh;
 let burstLeft, burstNext, warn, shake, rateTarget, feintA, hitFlash;
 let shownStage = 0, popups, parts, flash, cleared, danceA, flames = [];
-let birds, bgName, bgT, bgDur, muteT, nextEvent, nextView, viewName, viewShow, fxName = null, fxT = 0, fxDur = 1, fxAxis = 0, bestPrev = 0, recordT = 0, recordHit = false;
+let birds, bgName, bgT, bgDur, muteT, nextEvent, nextView, viewName, viewShow, fxName = null, fxT = 0, fxDur = 1, bestPrev = 0, recordT = 0, recordHit = false;
 const cam = { yaw: 0, pitch: 0 }, camT = { yaw: 0, pitch: 0 };
 const lastSubmitted = { name:"", score:-1 };
 
@@ -327,7 +327,7 @@ function onPass(n){
     else if (k === "mute"){ muteT = revReal() * 2.5; }
     else {
       fxName = k === "weather" ? ["rain", "snow", "blizzard"][R(3)] : k;
-      fxDur = fxT = fxName === "quake" ? 3.5 : fxName === "flip" ? 4 : 5; fxAxis = R(2);
+      fxDur = fxT = fxName === "quake" ? 3.5 : fxName === "flip" ? 4 : 5;
       popup({ rain: "あめ！", snow: "ゆき！", blizzard: "ふぶき！", fog: "きり…", quake: "じしん！", flip: "ひっくり返る！" }[fxName], W/2, 130, "#7dd3fc");
     }
     nextEvent = cleared + (ALL ? 3 : 4) + R(3);
@@ -697,7 +697,7 @@ function render(){
   if (shake > 0) ctx.translate((Math.random()-.5)*10, (Math.random()-.5)*10);
   { const a = fxA();
     if (a && fxName === "quake") ctx.translate(Math.sin(gt * 47) * 9 * a, Math.cos(gt * 39) * 7 * a);
-    if (a && fxName === "flip"){ const k = Math.cos(Math.PI * a); ctx.translate(W/2, H/2); fxAxis ? ctx.scale(1, k) : ctx.scale(k, 1); ctx.translate(-W/2, -H/2); } }
+    if (a && fxName === "flip"){ const k = Math.cos(Math.PI * a); ctx.translate(W/2, H/2); ctx.scale(1, k); ctx.translate(-W/2, -H/2); } }
   ctx.fillStyle = "#000"; ctx.fillRect(0,0,W,H);
   drawBackground();
   drawGround();
