@@ -212,20 +212,25 @@ async function submitScore(name, score){
     localStorage.setItem("nawatobi_local", JSON.stringify(a.slice(0,50)));
   }
 }
+// 同じ名前は一番いい記録だけにまとめる(rows は回数の多い順)
+function bestPerName(rows){
+  const seen = new Set();
+  return rows.filter(r => !seen.has(r.name) && seen.add(r.name)).slice(0, 20);
+}
 async function fetchRanking(){
   await fbReady;
   if (fs){
-    const q = fs.query(fs.collection(fs.db, COLLECTION), fs.orderBy("score","desc"), fs.limit(20));
-    return (await fs.getDocs(q)).docs.map(d => d.data());
+    const q = fs.query(fs.collection(fs.db, COLLECTION), fs.orderBy("score","desc"), fs.limit(1000));
+    return bestPerName((await fs.getDocs(q)).docs.map(d => d.data()));
   }
-  return JSON.parse(localStorage.getItem("nawatobi_local") || "[]").slice(0,20);
+  return bestPerName(JSON.parse(localStorage.getItem("nawatobi_local") || "[]"));
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function showRanking(mine){
   show("ovRank"); $("rank").innerHTML = ""; $("rankMsg").textContent = "読み込み中…";
   try{
     const rows = await fetchRanking();
-    $("rank").innerHTML = rows.map((r,i)=>`<li class="${mine&&r.name===mine.name&&r.score===mine.score?"me":""}"><span>${i+1}. ${esc(r.name)}</span><b>${r.score}</b></li>`).join("");
+    $("rank").innerHTML = rows.map((r,i)=>`<li class="${mine&&r.name===mine.name?"me":""}"><span>${i+1}. ${esc(r.name)}</span><b>${r.score}</b></li>`).join("");
     $("rankMsg").textContent = (rows.length ? "" : "まだ記録がありません") + (fs ? "" : "（ローカル保存：Firebase未設定）");
   }catch(e){ $("rankMsg").textContent = "ランキングの取得に失敗しました"; console.error(e); }
 }
