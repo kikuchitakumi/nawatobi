@@ -309,16 +309,16 @@ function onPass(n){
   }
   if (state !== "play") return;
   // 20回ごとのステージ: 0=ノーマル 1=どうぶつ 2=背景妨害 3=逆まわし 4=ぜんぶランダム 5=ぜんぶ+らくがきダンス
-  // 21〜 どうぶつ / 41〜 背景 / 61〜 天気 / 81〜 きり・じしん・さかさま / 101〜 ぜんぶランダム
+  // 21〜 どうぶつ / 41〜 背景 / 61〜 天気 / 81〜 きり・じしん / 101〜 ぜんぶランダム
   const st = cleared <= 20 ? 0 : cleared <= 40 ? 1 : cleared <= 60 ? 2 : cleared <= 80 ? 3 : cleared <= 100 ? 4 : 5, ALL = st >= 5;
   if (st !== shownStage){ shownStage = st;
-    popup(["", "21回〜 どうぶつ襲来！", "41回〜 背景がかわる！", "61回〜 お天気がくずれる！", "81回〜 きり・じしん・さかさま！", "101回〜 ぜんぶランダム＋らくがきダンス！"][st], W/2, 130, "#fb923c"); }
+    popup(["", "21回〜 どうぶつ襲来！", "41回〜 背景がかわる！", "61回〜 お天気がくずれる！", "81回〜 きり・じしん！", "101回〜 ぜんぶランダム＋らくがきダンス！"][st], W/2, 130, "#fb923c"); }
   const R = n => Math.floor(Math.random() * n);
 
   feintA = 0;
 
   // 邪魔イベント
-  const kinds = [[], ["animals"], ["bg"], ["weather"], ["fog", "quake", "flip"], ["animals", "mute", "weather", "fog", "quake", "flip"]][st];
+  const kinds = [[], ["animals"], ["bg"], ["weather"], ["fog", "quake"], ["animals", "mute", "weather", "fog", "quake"]][st];
   if (kinds.length && cleared >= nextEvent && bgT <= 0 && muteT <= 0 && fxT <= 0 && birds.length === 0){
     const k = kinds[R(kinds.length)];
     if (k === "animals"){
@@ -330,8 +330,8 @@ function onPass(n){
     else if (k === "mute"){ muteT = revReal() * 2.5; }
     else {
       fxName = k === "weather" ? ["rain", "snow", "blizzard"][R(3)] : k;
-      fxDur = fxT = fxName === "quake" ? 3.5 : fxName === "flip" ? 4 : 5;
-      popup({ rain: "あめ！", snow: "ゆき！", blizzard: "ふぶき！", fog: "きり…", quake: "じしん！", flip: "ひっくり返る！" }[fxName], W/2, 130, "#7dd3fc");
+      fxDur = fxT = fxName === "quake" ? 3.5 : 5;
+      popup({ rain: "あめ！", snow: "ゆき！", blizzard: "ふぶき！", fog: "きり…", quake: "じしん！" }[fxName], W/2, 130, "#7dd3fc");
     }
     nextEvent = cleared + (ALL ? 3 : 4) + R(3);
   }
@@ -827,7 +827,7 @@ function drawBackground(){
   drawPhoto(bgName, bgA);
 }
 
-/* ===================== 天気・きり・じしん・さかさま ===================== */
+/* ===================== 天気・きり・じしん ===================== */
 const fxA = () => fxT > 0 ? Math.max(0, Math.min(1, fxT / 0.4, (fxDur - fxT) / 0.4 + 0.001)) : 0;
 function drawFxFront(){
   const a = fxA(); if (!a || !fxName) return; const t = gt, c = ctx;
@@ -867,9 +867,6 @@ function render(){
   for (let i = 0; i <= 24; i++){ const s = i/24, k = 4*s*(1-s), q = proj(-GX+2*GX*s, 0, RZ*Math.sin(th)*k); i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y); }
   ctx.stroke();
 
-  // さかさま: 背景や地面はそのまま、縄跳びのところ(ネコ・回す人・縄)だけをその場で上下反転
-  ctx.save();
-  if (fxName === "flip" && fxA()){ const py = 480 - 100 * zoom; ctx.translate(0, py); ctx.scale(1, Math.cos(Math.PI * fxA())); ctx.translate(0, -py); }
   drawRopeSegs(pts, false, pd);
   const hl = proj(-GX,HH,0), hr = proj(GX,HH,0);
   const items = [
@@ -881,7 +878,6 @@ function render(){
   drawHandles();
   drawFlames();
   drawRopeSegs(pts, true, pd);
-  ctx.restore();
   drawFxFront();
 
   for (const p of parts){ ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 4, 4); }
