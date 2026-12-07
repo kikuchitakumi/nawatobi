@@ -252,7 +252,7 @@ function resetGame(){
   burstLeft = 0; burstNext = false; warn = 0; shake = 0; feintA = 0; hitFlash = 0;
   shownStage = 0; GX = 140; zoom = 1; popups = []; parts = []; flash = 0; cleared = 0; danceA = 0; flames = [];
   bestPrev = +localStorage.getItem("nawatobi_best") || 0; recordT = 0; recordHit = false;
-  birds = []; ad = null; adLast = 0; bgName = null; fxName = null; fxT = 0; bgT = bgDur = muteT = 0; nextEvent = 0; nextView = 0;
+  birds = []; ad = null; adIdx = 0; adLast = 0; bgName = null; fxName = null; fxT = 0; bgT = bgDur = muteT = 0; nextEvent = 0; nextView = 0;
   cam.yaw = camT.yaw = 0; cam.pitch = camT.pitch = 0; viewIdx = 0; viewName = ""; viewShow = 0;
 }
 function show(id){ for (const o of document.querySelectorAll(".ov")) o.classList.toggle("hide", o.id !== id); }
@@ -662,8 +662,10 @@ async function preloadAll(){
 }
 /* ===================== 101回〜の特殊背景: よくあるスマホ広告ふう「下手くそプレイ動画」 ===================== */
 const GATES = [["+3","×3"], ["×2","-5"], ["+10","÷2"], ["-8","+1"], ["×5","+2"], ["÷3","+7"]];
-let ad = null;
-function adRound(level){ return { level, n: 1, x: 0, t: 0, gate: 0, d: 1.5, pair: null, pick: 0, bad: false, phase: "run", foe: 0, wait: 0 }; }
+let ad = null, adIdx = 0;
+const AD_KINDS = ["gate", "pin", "tower", "cold"], AD_LEN = 6;
+function adNew(i){ adIdx = i % AD_KINDS.length; const k = AD_KINDS[adIdx]; return k === "gate" ? adRound(1) : { kind: k, t: 0 }; }
+function adRound(level){ return { kind: "gate", level, n: 1, x: 0, t: 0, gate: 0, d: 1.5, pair: null, pick: 0, bad: false, phase: "run", foe: 0, wait: 0 }; }
 function adGate(a){ a.pair = GATES[Math.floor(Math.random() * GATES.length)].slice(); if (Math.random() < .5) a.pair.reverse();
   a.d = 1.5; a.bad = Math.random() < .75; }
 const adApply = (n, g) => { const v = +g.slice(1); return Math.max(1, g[0] === "+" ? n + v : g[0] === "-" ? n - v : g[0] === "×" ? n * v : Math.floor(n / v)); };
@@ -682,7 +684,7 @@ function adStep(dt){
     if (a.d > 0.12) a.d -= dt * 0.7;
     else { a.wait += dt; while (a.wait > 0.05 && a.n > 0){ a.wait -= 0.05; const k = Math.min(a.n, 1 + Math.floor(a.n / 12)); a.n -= k; a.foe -= k; }
       if (a.n <= 0){ a.phase = "fail"; a.wait = 0; } }
-  } else { a.wait += dt; if (a.wait > 1.8) ad = adRound(a.level); }   // 毎回レベル1で失敗しつづける
+  } else { a.wait += dt; if (a.wait > 1.8) ad = adNew(adIdx + 1); }   // 失敗したら次の広告へ
 }
 function adCrowd(cx, cy, n, col, sc){
   const m = Math.min(45, n);
@@ -692,9 +694,66 @@ function adCrowd(cx, cy, n, col, sc){
   ctx.fillStyle = col; ctx.font = `bold ${Math.round(16*sc)}px sans-serif`; ctx.fillText(Math.max(0, n), cx, cy - 38*sc);
 }
 let adLast = 0;
+/* ---- 広告の共通パーツ ---- */
+const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
+function adText(t, y, col, size = 20, x = 180){ ctx.font = `bold ${size}px sans-serif`; ctx.textAlign = "center"; ctx.lineWidth = size / 4; ctx.lineJoin = "round"; ctx.strokeStyle = "#1e293b"; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); }
+function adBox(x, y, w, h, col){ ctx.fillStyle = col; ctx.fillRect(x, y, w, h); }
+function adDot(x, y, rx, col, ry = rx){ ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); }
+function adMan(x, y, col, face){   // 足元(x,y)の棒人間。face: "ok" | "ng"
+  adBox(x - 9, y - 12, 6, 12, "#334155"); adBox(x + 3, y - 12, 6, 12, "#334155"); adBox(x - 12, y - 34, 24, 24, col); adDot(x, y - 46, 14, "#fcd9b6");
+  ctx.strokeStyle = "#111"; ctx.lineWidth = 2; ctx.beginPath();
+  for (const s of [-1, 1]){ const ex = x + s * 5, ey = y - 49; if (face === "ng"){ ctx.moveTo(ex - 3, ey - 3); ctx.lineTo(ex + 3, ey + 3); ctx.moveTo(ex + 3, ey - 3); ctx.lineTo(ex - 3, ey + 3); } else { ctx.moveTo(ex, ey - 2); ctx.lineTo(ex, ey + 2); } }
+  ctx.moveTo(x - 5, y - 39); ctx.quadraticCurveTo(x, y - (face === "ng" ? 43 : 36), x + 5, y - 39); ctx.stroke();
+}
+function adFinger(x, y, press){ ctx.font = "44px sans-serif"; ctx.textAlign = "center"; ctx.fillText("👆", x, y + 34 + (press ? -8 : Math.sin(ad.t * 8) * 4)); }
+function adFail(){ adBox(0, 0, W, H, "rgba(0,0,0,.45)"); adText("FAIL ✖", 270, "#ef4444", 62); adBox(105, 300, 150, 46, "#22c55e"); adText("RETRY", 331, "#fff", 22); }
+const AD_SCENES = {
+  pin(t){   // ピンを抜くパズル: 水を抜けばいいのにマグマを抜く
+    adBox(0, 0, W, H, "#7c5c3e"); adText("IQ200しか解けない！", 142, "#fde047");
+    adBox(70, 185, 220, 225, "#3f2d1d"); adBox(177, 185, 6, 95, "#a8a29e");
+    const fall = (t - 2.8) / 0.9;
+    adBox(76, lerp(215, 372, fall), fall > 0 ? 208 * Math.min(1, .5 + fall) : 101, 280 - 215 - (fall > 0 ? 30 : 0), "#f97316");
+    for (let i = 0; i < 5; i++) adDot(86 + i * 20, lerp(215, 372, fall) + Math.sin(t * 6 + i) * 3, 9, "#fbbf24");
+    adBox(183, 215, 101, 65, "#38bdf8");
+    adMan(180, 408, "#2563eb", fall > .7 ? "ng" : "ok");
+    if (fall > .7) for (let i = 0; i < 7; i++) adDot(150 + i * 10, 395 - Math.abs(Math.sin(t * 9 + i)) * 40, 7, i % 2 ? "#ef4444" : "#facc15", 13);
+    const pull = lerp(0, -90, (t - 2.6) / .3);
+    for (const [x, off] of [[60, pull], [183, 0]]){ adBox(x + off, 278, 117, 9, "#fbbf24"); adDot(x + off + (x < 100 ? 0 : 117), 282, 11, "#fbbf24"); }
+    adFinger(t < 1.8 ? lerp(300, 292, t) : lerp(292, 62, (t - 1.8) / .7) + Math.min(0, pull), 285, t > 2.6 && t < 3);
+  },
+  tower(t){   // 数字の塔: 7を倒せばいいのに25に突っ込む
+    adBox(0, 0, W, H, "#a5b4fc"); adText("天才だけがクリアできる", 142, "#fde047");
+    adBox(40, 330, 100, 76, "#64748b"); adBox(200, 175, 120, 232, "#78716c");
+    const floors = [["3", 245], ["25", 322], ["7", 400]];
+    for (const [n, y] of floors){ adBox(207, y - 68, 106, 68, "#e7e5e4"); const dead = n === "25" && t > 3.6;
+      adMan(285, y - 3, "#dc2626", "ok"); adText(dead ? "35" : n, y - 40, "#ef4444", 24, 235); }
+    const k = (t - 2.2) / .8, x = lerp(90, 245, k), y = lerp(330, 319, k) - Math.sin(Math.max(0, Math.min(1, k)) * Math.PI) * 60;
+    if (t < 3.6){ adMan(x, y, "#2563eb", "ok"); adText("10", y - 66, "#60a5fa", 22, x); }
+    if (t > 3 && t < 3.7) for (let i = 0; i < 6; i++) adDot(258 + Math.cos(i + t * 20) * 22, 290 + Math.sin(i * 2 + t * 17) * 20, 15, "#fff");
+    const fx = t < 1.2 ? 235 : t < 1.9 ? lerp(235, 260, (t - 1.2) / .7) : 260, fy = t < 1.2 ? 370 : lerp(370, 295, (t - 1.2) / .7);
+    adFinger(fx, fy, t > 2 && t < 2.3);
+  },
+  cold(t){   // 凍える人を助ける二択: 火ではなく扇風機を渡す
+    adBox(0, 0, W, H, "#1e3a5f"); adText("この人を助けて！", 142, "#fde047");
+    for (let i = 0; i < 40; i++) adDot((i * 97 + Math.sin(t + i) * 12) % W, (i * 53 + t * (t > 2.7 ? 260 : 50)) % 420, 2.5, "#fff");
+    adBox(0, 300, W, H, "#e2e8f0");
+    const frozen = t > 3.2, sh = frozen ? 0 : Math.sin(t * 40) * 2;
+    ctx.save(); ctx.translate(180 + sh, 302); ctx.scale(1.5, 1.5); adMan(0, 0, "#f472b6", frozen ? "ng" : "ok"); ctx.restore();
+    if (frozen){ adBox(142, 202, 76, 108, "rgba(147,220,255,.6)"); adBox(150, 210, 10, 60, "rgba(255,255,255,.7)"); }
+    else adText("さむい…", 205, "#bae6fd", 18, 235);
+    [["🔥", 105], ["🌀", 255]].forEach(([e, x], i) => { const on = i === 1 && t > 2.6; adDot(x, 365, on ? 40 : 36, on ? "#22c55e" : "#fff"); ctx.font = "40px sans-serif"; ctx.textAlign = "center"; ctx.fillText(e, x, 380); });
+    adFinger(t < 1.6 ? 110 : lerp(110, 262, (t - 1.6) / .8), 368, t > 2.5 && t < 2.8);
+  },
+};
 function drawAd(alpha){
-  if (!ad) ad = adRound(1);
-  const dt = Math.max(0, Math.min(0.05, gt - adLast)); adLast = gt; adStep(dt);
+  if (!ad) ad = adNew(0);
+  const dt = Math.max(0, Math.min(0.05, gt - adLast)); adLast = gt;
+  if (ad.kind !== "gate"){
+    ad.t += dt; if (ad.t > AD_LEN) ad = adNew(adIdx + 1);
+    if (ad.kind !== "gate"){ ctx.save(); ctx.globalAlpha = alpha; AD_SCENES[ad.kind](ad.t); if (ad.t > 4.3) adFail(); ctx.restore(); return; }
+  }
+  adStep(dt);
+  if (ad.kind !== "gate") return drawAd(alpha);
   const a = ad, pr = d => 1 / (1 + d * 2.4), Y = d => 130 + 265 * pr(d), HW = d => 175 * pr(d);
   ctx.save(); ctx.globalAlpha = alpha; ctx.textAlign = "center";
   ctx.fillStyle = "#7dd3fc"; ctx.fillRect(0, 0, W, H);
