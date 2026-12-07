@@ -620,19 +620,40 @@ function buildCheer(){
   };
   [ctx, cam.yaw, cam.pitch, zoom] = keep;
 }
-// [だれ, 横位置, 足元の高さ, 大きさ]  うしろの列 → 手前の列
+// [だれ, 横位置, 足元の高さ, 大きさ]  画面のあちこちに散らす(まん中は広告と縄が見えるよう空ける)
 const CHEER_POS = [
-  ["pink", 28, 566, .72], ["gray", 104, 560, .66], ["green", 180, 556, .7], ["purple", 256, 560, .66], ["blue", 332, 566, .72],
-  ["plumber", 48, 636, .92], ["elf", 134, 642, .92], ["puff", 226, 640, .92], ["yellow", 312, 636, .9],
+  ["gray", 32, 132, .52], ["pink", 330, 214, .58], ["puff", 38, 292, .7], ["elf", 322, 322, .74],
+  ["green", 28, 402, .56], ["purple", 334, 418, .54], ["blue", 205, 548, .66], ["plumber", 66, 584, .94], ["yellow", 296, 626, .86],
 ];
+// 虹色のライト: 左右上下から首をふる光の筋 + ふちの虹 + キラキラ
+function drawRainbow(a){
+  ctx.save();
+  [[0, 0, 0.9], [W, 0, 2.25], [0, H, -0.9], [W, H, -2.25]].forEach(([x, y, base], i) => {
+    for (let k = 0; k < 3; k++){
+      const an = base + Math.sin(gt * 1.7 + i * 1.6) * 0.35 + (k - 1) * 0.26, L = 340, w = 0.065;
+      ctx.globalAlpha = 0.16 * a; ctx.fillStyle = `hsl(${(gt * 120 + i * 90 + k * 40) % 360},100%,60%)`;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(an - w) * L, y + Math.sin(an - w) * L); ctx.lineTo(x + Math.cos(an + w) * L, y + Math.sin(an + w) * L); ctx.fill();
+    }
+  });
+  ctx.lineWidth = 5;
+  for (let i = 0; i < 3; i++){ ctx.globalAlpha = (0.7 - i * 0.25) * a; ctx.strokeStyle = `hsl(${(gt * 200 + i * 50) % 360},100%,60%)`; ctx.strokeRect(2 + i * 5, 2 + i * 5, W - 4 - i * 10, H - 4 - i * 10); }
+  for (let i = 0; i < 22; i++){
+    const tw = Math.sin(gt * 5 + i * 2.1); if (tw <= 0) continue;
+    const x = (i * 137 + 31) % W, y = (i * 211 + 57) % H, r = 7 * tw;
+    ctx.globalAlpha = a; ctx.fillStyle = `hsl(${(gt * 150 + i * 47) % 360},100%,75%)`;
+    ctx.beginPath(); for (let j = 0; j < 8; j++){ const an = j * Math.PI / 4, rr = j % 2 ? r * 0.3 : r; ctx.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } ctx.fill();
+  }
+  ctx.restore();
+}
 function drawDancers(){
   if (danceA <= 0 || !CHEER) return;
+  drawRainbow(danceA);
   const rise = 1 - (1 - danceA) * (1 - danceA), slide = (1 - rise) * 200;
   CHEER_POS.forEach(([k, x, y, sc], i) => {
     const hop = Math.abs(Math.sin(gt * 7 + i * 1.3)) * 12, up = Math.floor(gt * 4 + i * 0.7) % 2;
     ctx.drawImage(CHEER[k][up], x - 90 * sc, y - 145 * sc - hop + slide, SPW * sc, SPH * sc);
   });
-  const n = Math.floor(gt * 1.4), [, bx, by] = CHEER_POS[n % CHEER_POS.length], tx = Math.max(52, Math.min(W - 52, bx)), ty = by - 100 + slide;   // ふきだし
+  const n = Math.floor(gt * 1.4), [, bx, by, bs] = CHEER_POS[(n * 4) % CHEER_POS.length], tx = Math.max(52, Math.min(W - 52, bx)), ty = by - 112 * bs + slide;   // ふきだし
   ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(tx, ty, 48, 15, 0, 0, 7); ctx.fill();
   ctx.fillStyle = "#e11d48"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center"; ctx.fillText(["がんばれ！", "すごい！", "いけいけ！", "ファイト！"][n % 4], tx, ty + 5);
 }
