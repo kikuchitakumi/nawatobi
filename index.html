@@ -250,7 +250,7 @@ function resetGame(){
   burstLeft = 0; burstNext = false; warn = 0; shake = 0; feintA = 0; hitFlash = 0;
   shownStage = 0; GX = 140; zoom = 1; popups = []; parts = []; flash = 0; cleared = 0; danceA = 0; flames = [];
   bestPrev = +localStorage.getItem("nawatobi_best") || 0; recordT = 0; recordHit = false;
-  birds = []; bgName = null; fxName = null; fxT = 0; bgT = bgDur = muteT = 0; nextEvent = 0; nextView = 0;
+  birds = []; ad = null; adLast = 0; bgName = null; fxName = null; fxT = 0; bgT = bgDur = muteT = 0; nextEvent = 0; nextView = 0;
   cam.yaw = camT.yaw = 0; cam.pitch = camT.pitch = 0; viewIdx = 0; viewName = ""; viewShow = 0;
 }
 function show(id){ for (const o of document.querySelectorAll(".ov")) o.classList.toggle("hide", o.id !== id); }
@@ -315,7 +315,7 @@ function onPass(n){
   feintA = 0;
 
   // 邪魔イベント
-  const kinds = [[], ["animals"], ["bg"], ["weather"], ["fog", "quake", "flip"], ["animals", "bg", "mute", "weather", "fog", "quake", "flip"]][st];
+  const kinds = [[], ["animals"], ["bg"], ["weather"], ["fog", "quake", "flip"], ["animals", "mute", "weather", "fog", "quake", "flip"]][st];
   if (kinds.length && cleared >= nextEvent && bgT <= 0 && muteT <= 0 && fxT <= 0 && birds.length === 0){
     const k = kinds[R(kinds.length)];
     if (k === "animals"){
@@ -657,7 +657,66 @@ async function preloadAll(){
     }catch(e){ console.warn("背景の読み込み失敗", b.f, e); }
   }));
 }
+/* ===================== 101回〜の特殊背景: よくあるスマホ広告ふう「下手くそプレイ動画」 ===================== */
+const GATES = [["+3","×3"], ["×2","-5"], ["+10","÷2"], ["-8","+1"], ["×5","+2"], ["÷3","+7"]];
+let ad = null;
+function adRound(level){ return { level, n: 1, x: 0, t: 0, gate: 0, d: 1.5, pair: null, pick: 0, bad: false, phase: "run", foe: 0, wait: 0 }; }
+function adGate(a){ a.pair = GATES[Math.floor(Math.random() * GATES.length)].slice(); if (Math.random() < .5) a.pair.reverse();
+  a.d = 1.5; a.bad = Math.random() < .75; }
+const adApply = (n, g) => { const v = +g.slice(1); return Math.max(1, g[0] === "+" ? n + v : g[0] === "-" ? n - v : g[0] === "×" ? n * v : Math.floor(n / v)); };
+function adStep(dt){
+  const a = ad; a.t += dt;
+  if (a.phase === "run"){
+    if (!a.pair) adGate(a);
+    const L = adApply(a.n, a.pair[0]), R_ = adApply(a.n, a.pair[1]), good = L >= R_ ? -1 : 1;
+    // いったん正解に寄ってから、ギリギリで間違った方へ曲がる(下手くそ)
+    const aim = a.d > 0.55 ? good * 0.5 + Math.sin(a.t * 7) * 0.35 : (a.bad ? -good : good) * 0.5;
+    a.x += (aim - a.x) * Math.min(1, dt * (a.d > 0.55 ? 3 : 9));
+    a.d -= dt * 0.55;
+    if (a.d <= 0){ a.n = adApply(a.n, a.pair[a.x < 0 ? 0 : 1]); a.pair = null; if (++a.gate >= 3){ a.phase = "fight"; a.foe = a.n + 4 + Math.floor(Math.random() * 20); a.d = 0.9; } }
+  } else if (a.phase === "fight"){
+    a.x += (0 - a.x) * Math.min(1, dt * 4);
+    if (a.d > 0.12) a.d -= dt * 0.7;
+    else { a.wait += dt; while (a.wait > 0.05 && a.n > 0){ a.wait -= 0.05; const k = Math.min(a.n, 1 + Math.floor(a.n / 12)); a.n -= k; a.foe -= k; }
+      if (a.n <= 0){ a.phase = "fail"; a.wait = 0; } }
+  } else { a.wait += dt; if (a.wait > 1.8) ad = adRound(a.level); }   // 毎回レベル1で失敗しつづける
+}
+function adCrowd(cx, cy, n, col, sc){
+  const m = Math.min(45, n);
+  for (let i = m - 1; i >= 0; i--){ const r = Math.sqrt(i) * 9 * sc, an = i * 2.4, x = cx + Math.cos(an) * r, y = cy + Math.sin(an) * r * .5 - Math.abs(Math.sin(ad.t * 12 + i)) * 4 * sc;
+    ctx.fillStyle = col; ctx.fillRect(x - 5*sc, y - 12*sc, 10*sc, 13*sc); ctx.beginPath(); ctx.arc(x, y - 17*sc, 6*sc, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(cx, cy - 44*sc, 20*sc, 11*sc, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = col; ctx.font = `bold ${Math.round(16*sc)}px sans-serif`; ctx.fillText(Math.max(0, n), cx, cy - 38*sc);
+}
+let adLast = 0;
+function drawAd(alpha){
+  if (!ad) ad = adRound(1);
+  const dt = Math.max(0, Math.min(0.05, gt - adLast)); adLast = gt; adStep(dt);
+  const a = ad, pr = d => 1 / (1 + d * 2.4), Y = d => 130 + 265 * pr(d), HW = d => 175 * pr(d);
+  ctx.save(); ctx.globalAlpha = alpha; ctx.textAlign = "center";
+  ctx.fillStyle = "#7dd3fc"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#38bdf8"; ctx.fillRect(0, Y(3), W, H);
+  ctx.fillStyle = "#e2e8f0"; ctx.beginPath(); ctx.moveTo(180 - HW(3), Y(3)); ctx.lineTo(180 + HW(3), Y(3)); ctx.lineTo(180 + 245, H); ctx.lineTo(180 - 245, H); ctx.fill();
+  ctx.fillStyle = "#cbd5e1"; for (let i = 0; i < 8; i++){ const d = ((i * 0.4 - a.t * 0.55) % 3.2 + 3.2) % 3.2; ctx.fillRect(180 - HW(d), Y(d), HW(d) * 2, 5 * pr(d)); }
+  if (a.phase === "run" && a.pair){ const d = a.d, w = HW(d), y = Y(d), h = 95 * pr(d);
+    [-1, 1].forEach((sd, i) => { const g = a.pair[i], good = g[0] === "+" || g[0] === "×";
+      ctx.fillStyle = good ? "rgba(37,99,235,.8)" : "rgba(220,38,38,.8)"; ctx.fillRect(180 + (sd < 0 ? -w : 2), y - h, w - 2, h);
+      ctx.fillStyle = "#fff"; ctx.font = `bold ${Math.round(44 * pr(d))}px sans-serif`; ctx.fillText(g, 180 + sd * w / 2, y - h / 2 + 15 * pr(d)); }); }
+  if (a.phase === "fight") adCrowd(180, Y(a.d) - 10, a.foe, "#dc2626", pr(a.d));
+  const px = 180 + a.x * HW(0);
+  if (a.phase !== "fail") adCrowd(px, Y(0), a.n, "#2563eb", 1);
+  // 指でスワイプ
+  ctx.font = "44px sans-serif"; ctx.fillText("👆", px + 26, Y(0) + 30);
+  ctx.font = "bold 20px sans-serif"; ctx.lineWidth = 5; ctx.lineJoin = "round"; ctx.strokeStyle = "#1e293b";
+  const cap = (t, y, col) => { ctx.strokeText(t, 180, y); ctx.fillStyle = col; ctx.fillText(t, 180, y); };
+  cap("99%の人がクリアできない！", 142, "#fde047"); cap("LEVEL 1", 172, "#fff");
+  if (a.phase === "fail"){ ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, 0, W, H);
+    ctx.font = "bold 62px sans-serif"; cap("FAIL ✖", 270, "#ef4444"); ctx.fillStyle = "#22c55e"; ctx.fillRect(105, 300, 150, 46); ctx.font = "bold 22px sans-serif"; cap("RETRY", 331, "#fff"); }
+  ctx.restore();
+}
+
 function drawBackground(){
+  if (danceA > 0){ bgA = danceA; drawAd(danceA); return; }
   if (!bgName || bgT <= 0){ bgA = 0; return; }
   bgA = Math.max(0, Math.min(1, bgT / 0.4, (bgDur - bgT) / 0.4 + 0.001));
   const z = 1.04 + 0.04 * Math.sin(gt * 0.8), dw = BW * z, dh = BH * z;   // ゆっくりズーム
