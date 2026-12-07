@@ -38,6 +38,7 @@
   #settings button.off{background:#1e293b;color:#94a3b8}
   #btnDuck{position:absolute;right:calc(var(--u)*10);bottom:calc(var(--u)*66);z-index:4;touch-action:none;
     background:#2563ebdd;box-shadow:0 calc(var(--u)*4) 0 #1e3a8a;font-size:calc(var(--u)*15);padding:calc(var(--u)*12) calc(var(--u)*16)}
+  #btnDuck b{display:block;font-size:calc(var(--u)*18);letter-spacing:calc(var(--u)*4);color:#fde047}
   #btnDuck small{display:block;font-size:calc(var(--u)*10);opacity:.8}
   #btnDuck.hide{display:none}
   #btnDuck.cool{filter:grayscale(1);opacity:.45}
@@ -49,7 +50,7 @@
   <canvas id="cv" width="360" height="640"></canvas>
   <div id="hud"><div><small>回数</small><span id="sc">0</span></div><div style="text-align:right"><small>SPEED</small><span id="sp">x1.00</span></div></div>
 
-  <button id="btnDuck" class="hide">▼ しゃがむ<small>Ctrl</small></button>
+  <button id="btnDuck" class="hide">▼ しゃがむ<b id="duckDots">●●</b><small>Ctrl</small></button>
 
   <!-- 設定 -->
   <div id="settings"><button class="sub" id="btnBgm">BGM: ON</button><button class="sub" id="btnSe">SE: ON</button></div>
@@ -57,7 +58,7 @@
   <!-- タイトル -->
   <div class="ov" id="ovTitle">
     <h1>なわとび</h1>
-    <p>スペース / 画面タップでみんな同時にジャンプ！長押しでハイジャンプ<br>Ctrl / しゃがむボタンで、赤い鳥をよけよう(連続2回まで。ジャンプで回復)<br>縄が足元を通るとき空中にいればセーフ。ライフは2つ<br>最初は1匹、10回ごとに仲間がふえて、縄がのびてカメラが引くよ<br>20回ごとに新しい邪魔が登場！(100回からはぜんぶランダム)</p>
+    <p>スペース / 画面タップでみんな同時にジャンプ！長押しでハイジャンプ<br>Ctrl / しゃがむボタンで、赤い鳥をよけよう(●は2つ。3回ジャンプで1つ回復)<br>縄が足元を通るとき空中にいればセーフ。ライフは2つ<br>最初は1匹、10回ごとに仲間がふえて、縄がのびてカメラが引くよ<br>20回ごとに新しい邪魔が登場！(100回からはぜんぶランダム)</p>
     <button id="btnStart">スタート</button>
     <button class="sub" id="btnRank">ランキング</button>
   </div>
@@ -233,7 +234,8 @@ async function showRanking(mine){
 let state = "title";            // title | play | over
 let phase, rate, gt, lastT, passIdx, score, combo, bestCombo, jumps, perfects, lives;
 let ph, pv, air, held, holdOK, airT, g0, vy0, queued, lastPh;
-let obs = null, nextObs = 10, duckHeld = false, duckCount = 0, duckMinTo = -9, missBy = "rope";   // しゃがむ & 頭の高さに飛んでくる鳥
+const DUCK_MAX = 2, DUCK_RECOVER = 3;
+let obs = null, nextObs = 10, duckHeld = false, duckStock = 2, duckCharge = 0, duckMinTo = -9, missBy = "rope";   // しゃがむ & 頭の高さに飛んでくる鳥
 let burstLeft, burstNext, warn, shake, rateTarget, feintA, hitFlash;
 let shownStage = 0, popups, parts, flash, cleared, danceA, flames = [];
 let birds, bgName, bgT, bgDur, muteT, nextEvent, nextView, viewName, viewShow, fxName = null, fxT = 0, fxDur = 1, bestPrev = 0, recordT = 0, recordHit = false;
@@ -260,7 +262,7 @@ function resetGame(){
   burstLeft = 0; burstNext = false; warn = 0; shake = 0; feintA = 0; hitFlash = 0;
   shownStage = 0; GX = 140; zoom = 1; popups = []; parts = []; flash = 0; cleared = 0; danceA = 0; flames = [];
   bestPrev = +localStorage.getItem("nawatobi_best") || 0; recordT = 0; recordHit = false;
-  obs = null; nextObs = 10; duckHeld = false; duckCount = 0; duckMinTo = -9;
+  obs = null; nextObs = 10; duckHeld = false; duckStock = DUCK_MAX; duckCharge = 0; duckMinTo = -9;
   birds = []; ad = null; adIdx = 0; adLast = 0; mixPhoto = null; mixUntil = 0; bgName = null; fxName = null; fxT = 0; bgT = bgDur = muteT = 0; nextEvent = 0; nextView = 0;
   cam.yaw = camT.yaw = 0; cam.pitch = camT.pitch = 0; viewIdx = 0; viewName = ""; viewShow = 0;
 }
@@ -275,19 +277,19 @@ function press(){
   if (air) queued = gt; else doJump();
 }
 function release(){ held = false; }
-// 連続でしゃがめるのは2回まで。ジャンプするとまた2回使える
-const DUCK_MAX = 2;
+// しゃがみは2回ぶんまでためられる。3回ジャンプすると1回ぶん回復
 const DUCK_MIN = 0.7;   // ちょん押しでもこの長さ(縄の周回が単位)はしゃがむ
 const ducking = () => !air && (duckHeld || phase < duckMinTo);
 function duck(on){
   if (!on) duckHeld = false;
-  else if (state === "play" && duckCount < DUCK_MAX){ duckCount++; duckHeld = true; duckMinTo = phase + DUCK_MIN; }
+  else if (state === "play" && duckStock > 0){ duckStock--; duckHeld = true; duckMinTo = phase + DUCK_MIN; }
 }
 function doJump(){
   const D = TUNE.jumpFrac * revMedia() / rate;      // 現在速度での1周に比例した滞空時間
   g0 = 8 * TUNE.jumpH / (D * D); vy0 = g0 * D / 2;
   pv = vy0; ph = 0.01; air = true; airT = 0; holdOK = true; jumps++; bgm.se("jump");
-  duckCount = 0; duckHeld = false; duckMinTo = -9;
+  duckHeld = false; duckMinTo = -9;
+  if (duckStock < DUCK_MAX && ++duckCharge >= DUCK_RECOVER){ duckStock++; duckCharge = 0; }
 }
 addEventListener("keydown", e => { if (e.code === "Space"){ e.preventDefault(); if (!e.repeat) press(); } });
 addEventListener("keyup",   e => { if (e.code === "Space") release(); });
@@ -441,7 +443,8 @@ function update(dt){
     for (const f of flames){ f.l -= dt; f.x += f.vx*dt; f.y += f.vy*dt; }
     flames = flames.filter(f => f.l > 0); }
 
-  $("btnDuck").classList.toggle("cool", state === "play" && duckCount >= DUCK_MAX && !ducking());
+  $("btnDuck").classList.toggle("cool", state === "play" && duckStock <= 0 && !ducking());
+  $("duckDots").textContent = "●".repeat(duckStock) + "○".repeat(DUCK_MAX - duckStock);
   $("sc").textContent = score; $("sp").textContent = "x" + rate.toFixed(2);
 }
 
